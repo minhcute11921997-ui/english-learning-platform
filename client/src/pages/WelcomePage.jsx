@@ -61,13 +61,7 @@ export default function WelcomePage() {
       <a className="studio-skip-link" href="#welcome-main">Đến nội dung chính</a>
       <header className="welcome-header">
         <div className="welcome-container welcome-header-inner">
-          <div className="welcome-identity">
-            <Brand />
-            <div className="welcome-creator">
-              <span>Người tạo web</span>
-              <strong>Nguyễn Đức Phúc</strong>
-            </div>
-          </div>
+          <Brand />
           <nav aria-label="Điều hướng trang giới thiệu">
             <a href="#hoc-thu" className="welcome-nav-link">Học thử</a>
             <a href="#cach-hoc" className="welcome-nav-link">Cách học</a>
