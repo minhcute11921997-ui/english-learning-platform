@@ -5,6 +5,9 @@ node_modules/
 .env
 .env.local
 .env.*.local
+!.env.example
+!client/.env.example
+!server/.env.example
 
 # Build
 client/dist/
@@ -29,10 +32,10 @@ Thumbs.db
 coverage/
 server/coverage/
 *.lcov
-server/tests/
-ai-service/tests/
-ai-service/eval/
 tools/test-*.js
+
+# Backups
+backups/
 
 # Agent configs
 .agents/
@@ -64,9 +67,16 @@ ai-service/vision_finetuned.pt
 ai-service/vision_finetuned.candidate.pt
 ai-service/finetune_siglip.py
 ai-service/retrain_probe.py
+ai-service/auto_improve.py
+ai-service/colab_*
+ai-service/.best_backup/
 ai-service/data/
 tools/training/
 ai-service/eval/
+*.ipynb
+colab_bundle.zip
+ai-service.zip
+ai-service-output-*.zip
 server/uploads/.ai-cache.json
 __pycache__/
 *.pyc

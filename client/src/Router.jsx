@@ -9,6 +9,10 @@ import LoadingSpinner from './components/ui/LoadingSpinner';
 // Auth Pages
 import LoginPage from './pages/auth/LoginPage';
 import RegisterPage from './pages/auth/RegisterPage';
+import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
+import ResetPasswordPage from './pages/auth/ResetPasswordPage';
+import VerifyEmailPage from './pages/auth/VerifyEmailPage';
+import LegalPage from './pages/legal/LegalPage';
 import WelcomePage from './pages/WelcomePage';
 
 // Main & Feature Pages (Route-based code splitting)
@@ -24,18 +28,21 @@ const AiChatPage = lazy(() => import('./pages/ai/AiChatPage'));
 const AdminPage = lazy(() => import('./pages/admin/AdminPage'));
 
 function HomePage() {
-  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const { isAuthenticated, isLoading } = useAuthStore();
+  if (isLoading) return null;
   return isAuthenticated ? <Navigate to="/dashboard" replace /> : <WelcomePage />;
 }
 
 const router = createBrowserRouter([
-  { path: '/', element: <HomePage /> },
   // Public auth routes
   {
     element: <AuthLayout />,
     children: [
       { path: '/login', element: <LoginPage /> },
-      { path: '/register', element: <RegisterPage /> }
+      { path: '/register', element: <RegisterPage /> },
+      { path: '/forgot-password', element: <ForgotPasswordPage /> },
+      { path: '/reset-password', element: <ResetPasswordPage /> },
+      { path: '/verify-email', element: <VerifyEmailPage /> }
     ]
   },
   // Protected routes for authenticated users
@@ -73,6 +80,14 @@ const router = createBrowserRouter([
         )
       }
     ]
+  },
+  // Public legal pages
+  { path: '/terms', element: <LegalPage mode="terms" /> },
+  { path: '/privacy', element: <LegalPage mode="privacy" /> },
+  // Public homepage
+  {
+    path: '/',
+    element: <HomePage />
   },
   {
     path: '*',
