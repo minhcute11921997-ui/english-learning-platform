@@ -307,8 +307,9 @@
 .auth-form .input { min-height: 2.8rem; }
 .auth-art { display: grid; place-items: center; padding: clamp(2rem, 5vw, 4rem); background: #263d33; color: #fff4dc; }
 .auth-art-inner { max-width: 36rem; width: 100%; }
-.auth-art img { display: block; width: 100%; border: 1px solid #c7b491; }
-.auth-art figcaption { font-size: .82rem; color: #efe2c8; margin-top: .6rem; }
+.auth-art img { display: block; width: 100%; height: auto; border: 1px solid #c7b491; }
+.auth-art figcaption { display: flex; flex-wrap: wrap; gap: .2rem .65rem; font-size: .82rem; color: #efe2c8; margin-top: .6rem; }
+.auth-art figcaption a { text-decoration: underline; text-underline-offset: .2em; }
 .auth-art figcaption span { color: #d5c7ad; }
 .auth-art p { font: 500 clamp(2rem, 4vw, 4rem)/1.08 var(--font-display); margin-top: 1.5rem; letter-spacing: -.06em; }
 

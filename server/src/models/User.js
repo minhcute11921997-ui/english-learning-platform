@@ -25,6 +25,11 @@ module.exports = (sequelize) => {
         isEmail: { msg: 'Email không hợp lệ' }
       }
     },
+    google_id: {
+      type: DataTypes.STRING(128),
+      allowNull: true,
+      unique: 'google_id'
+    },
     password_hash: {
       type: DataTypes.STRING(255),
       allowNull: false
@@ -84,6 +89,7 @@ module.exports = (sequelize) => {
   User.prototype.toJSON = function() {
     const values = { ...this.get() };
     delete values.password_hash;
+    delete values.google_id;
     return values;
   };
 

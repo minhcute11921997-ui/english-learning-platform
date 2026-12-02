@@ -4,6 +4,7 @@ import { toast } from 'react-hot-toast';
 import useAuthStore from '../../stores/authStore';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
+import GoogleSignInButton from '../../components/common/GoogleSignInButton';
 
 /**
  * Trang đăng nhập
@@ -79,6 +80,8 @@ export default function LoginPage() {
           Đăng nhập
         </Button>
       </form>
+
+      <GoogleSignInButton redirectTo={from} />
 
       <p className="mt-6 text-sm text-slate-600">
         Chưa có tài khoản?{' '}

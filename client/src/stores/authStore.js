@@ -23,6 +23,15 @@ const useAuthStore = create((set, get) => ({
     return response;
   },
 
+  loginWithGoogle: async (credential) => {
+    const response = await authApi.loginWithGoogle(credential);
+    const { user, accessToken, refreshToken } = response.data;
+    localStorage.setItem('accessToken', accessToken);
+    localStorage.setItem('refreshToken', refreshToken);
+    set({ user, isAuthenticated: true, isLoading: false });
+    return response;
+  },
+
   /**
    * Đăng ký
    */

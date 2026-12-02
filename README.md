@@ -16,6 +16,13 @@
 
 ---
 
+## Đăng nhập bằng Google
+
+- Khi chạy npm, đặt cùng một Web Client ID vào `GOOGLE_CLIENT_ID` trong `server/.env` và `VITE_GOOGLE_CLIENT_ID` trong `client/.env`. Chạy `node src/bootstrap.js` trong thư mục server để cập nhật MySQL của bản cũ trước khi khởi động API.
+- Khi chạy Docker Compose, đặt `GOOGLE_CLIENT_ID` trong `.env` ở thư mục gốc rồi chạy `docker compose up -d --build`. Backend nhận biến này lúc chạy và frontend nhận nó lúc build.
+- Trong OAuth client trên Google Cloud, khai báo đúng origin đang mở ở Authorized JavaScript origins, gồm cả cổng.
+- Tài khoản đã tạo bằng email và mật khẩu dùng phương thức đăng nhập cũ. Tài khoản tạo qua Google dùng nút Tiếp tục với Google.
+
 ## 🚀 Hướng Dẫn Cài Đặt & Khởi Chạy
 
 ### Cách 1: Khởi chạy nhanh bằng Docker

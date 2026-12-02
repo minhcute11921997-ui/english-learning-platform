@@ -36,6 +36,7 @@ module.exports = {
     maxFileSize: parseInt(process.env.MAX_FILE_SIZE, 10) || 5 * 1024 * 1024 // 5MB
   },
   clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
+  google: { clientId: process.env.GOOGLE_CLIENT_ID?.trim() },
   ai: {
     enabled: process.env.AI_ENABLED !== 'false',
     aiServiceUrl: process.env.AI_SERVICE_URL || 'http://localhost:8001',

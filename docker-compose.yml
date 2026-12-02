@@ -44,6 +44,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:-}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-}
       CLIENT_URL: http://localhost:5173
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       AI_ENABLED: "true"
       AI_SERVICE_URL: http://host.docker.internal:8001
       AI_TIER2_MODE: "off"
@@ -67,6 +68,8 @@ services:
     build:
       context: ./client
       dockerfile: Dockerfile
+      args:
+        VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     container_name: englearn_client
     restart: always
     depends_on:

@@ -9,6 +9,7 @@ import LoadingSpinner from './components/ui/LoadingSpinner';
 // Auth Pages
 import LoginPage from './pages/auth/LoginPage';
 import RegisterPage from './pages/auth/RegisterPage';
+import WelcomePage from './pages/WelcomePage';
 
 // Main & Feature Pages (Route-based code splitting)
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
@@ -22,13 +23,13 @@ const ReviewPage = lazy(() => import('./pages/review/ReviewPage'));
 const AiChatPage = lazy(() => import('./pages/ai/AiChatPage'));
 const AdminPage = lazy(() => import('./pages/admin/AdminPage'));
 
-function RootRedirect() {
-  const { isAuthenticated, isLoading } = useAuthStore();
-  if (isLoading) return null;
-  return <Navigate to={isAuthenticated ? '/dashboard' : '/login'} replace />;
+function HomePage() {
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  return isAuthenticated ? <Navigate to="/dashboard" replace /> : <WelcomePage />;
 }
 
 const router = createBrowserRouter([
+  { path: '/', element: <HomePage /> },
   // Public auth routes
   {
     element: <AuthLayout />,
@@ -72,11 +73,6 @@ const router = createBrowserRouter([
         )
       }
     ]
-  },
-  // Default redirect
-  {
-    path: '/',
-    element: <RootRedirect />
   },
   {
     path: '*',

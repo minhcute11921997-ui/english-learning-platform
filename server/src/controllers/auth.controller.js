@@ -16,6 +16,11 @@ const login = catchAsync(async (req, res) => {
   return ApiResponse.success(res, result, 'Đăng nhập thành công');
 });
 
+const loginWithGoogle = catchAsync(async (req, res) => {
+  const result = await AuthService.loginWithGoogle({ credential: req.body.credential });
+  return ApiResponse.success(res, result, 'Đăng nhập bằng Google thành công');
+});
+
 const refreshToken = catchAsync(async (req, res) => {
   const { refreshToken: token } = req.body;
   const result = await AuthService.refreshToken(token);
@@ -37,6 +42,7 @@ const getMe = catchAsync(async (req, res) => {
 module.exports = {
   register,
   login,
+  loginWithGoogle,
   refreshToken,
   logout,
   getMe

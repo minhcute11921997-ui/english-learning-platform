@@ -1,6 +1,7 @@
 import { Outlet, Navigate } from 'react-router-dom';
 import useAuthStore from '../../stores/authStore';
 import Brand from './Brand';
+import CraftCover from './CraftCover';
 
 export default function AuthLayout() {
   const { isAuthenticated, isLoading } = useAuthStore();
@@ -19,11 +20,8 @@ export default function AuthLayout() {
       </div>
       <aside className="auth-art" aria-label="Tác phẩm giới thiệu">
         <div className="auth-art-inner">
-          <figure>
-            <img src="/images/vocab/printmaking.jpg" alt="Sóng lừng ngoài khơi Kanagawa, tranh in khắc gỗ của Katsushika Hokusai" />
-            <figcaption>Sóng lừng ngoài khơi Kanagawa <span>· Katsushika Hokusai</span></figcaption>
-          </figure>
-          <p>Học tiếng Anh<br />qua từng nét tranh.</p>
+          <CraftCover />
+          <p>Học từ vựng tiếng Anh qua hình ảnh</p>
         </div>
       </aside>
     </div>

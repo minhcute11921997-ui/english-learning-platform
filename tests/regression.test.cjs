@@ -191,3 +191,58 @@ test('R27 removing every list membership does not auto-enroll a word',async()=>{
  await c.addWordToLists({user:{id:1},body:{vocabulary_id:1,list_ids:[],auto_learn:true}},response());
  assert.equal(db.rows('UserVocabProgress').length,0);assert.equal(db.rows('ReviewSchedule').length,0);
 });
+
+test('Google sign-in checks token audience, issuer, subject and expiry', async () => {
+  const db = database();
+  const config = { google: { clientId: '' } };
+  const service = load('server/src/services/auth.service.js', {
+    ...baseMocks, '../models': db.models, jsonwebtoken: {}, '../config/app': config
+  }, { URL, AbortSignal });
+
+  await assert.rejects(service.verifyGoogleCredential('sample', () => {
+    assert.fail('A request must not be made without the configured client ID');
+  }), error => error.statusCode === 503);
+  config.google.clientId = 'demo-client';
+  const claims = {
+    aud: 'demo-client', iss: 'https://accounts.google.com', sub: 'sample-google-subject',
+    exp: String(Math.floor(Date.now() / 1000) + 60), email: 'student@gmail.com', email_verified: true
+  };
+  const verify = overrides => service.verifyGoogleCredential('sample', async url => {
+    assert.equal(url.origin, 'https://oauth2.googleapis.com');
+    assert.equal(url.searchParams.get('id_token'), 'sample');
+    return { ok: true, json: async () => ({ ...claims, ...overrides }) };
+  });
+  assert.equal((await verify({})).sub, claims.sub);
+  for (const overrides of [{ aud: 'other-client' }, { iss: '' }, { sub: '' }, { exp: '1' }, { email_verified: false }]) {
+    await assert.rejects(verify(overrides), error => error.statusCode === 401);
+  }
+});
+
+test('Google sign-in reuses the same subject and protects password-only accounts', async () => {
+  const db = database();
+  db.rows('User').push({
+    id: 2, username: 'passworduser', email: 'existing@gmail.com', role: 'learner', is_active: true, google_id: null
+  });
+  const createOrFind = db.models.User.findOrCreate;
+  db.models.User.findOrCreate = opts => createOrFind({
+    ...opts, defaults: { is_active: true, ...opts.defaults }
+  });
+  const service = load('server/src/services/auth.service.js', {
+    ...baseMocks, '../models': db.models, jsonwebtoken: { sign: payload => JSON.stringify(payload) },
+    '../config/app': { jwt: {} }
+  });
+  const signin = (sub, email, managedEmail = true) => {
+    service.verifyGoogleCredential = async () => ({ sub, email, managedEmail });
+    return service.loginWithGoogle({ credential: 'sample' });
+  };
+  const result = await signin('new-google-id', 'new@gmail.com');
+  assert.equal(result.user.role, 'learner');
+  assert.equal(JSON.parse(result.accessToken).id, result.user.id);
+  const repeat = await signin('new-google-id', 'updated@gmail.com');
+  assert.equal(repeat.user.id, result.user.id);
+  await assert.rejects(signin('different-google-id', 'new@gmail.com'), error => error.statusCode === 403);
+  await assert.rejects(signin('password-collision', 'existing@gmail.com'), error => error.statusCode === 403);
+  await assert.rejects(signin('external-email', 'other@example.com', false), error => error.statusCode === 403);
+  assert.equal(db.rows('User').find(user => user.id === 2).google_id, null);
+  assert.equal(db.rows('User').length, 3);
+});

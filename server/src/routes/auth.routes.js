@@ -31,6 +31,16 @@ router.post(
   authController.login
 );
 
+router.post(
+  '/google',
+  authLimiter,
+  [
+    body('credential').isString().bail().isLength({ min: 1, max: 8192 }).withMessage('Thông tin xác thực Google không hợp lệ'),
+    validate
+  ],
+  authController.loginWithGoogle
+);
+
 router.post('/refresh', authController.refreshToken);
 router.post('/logout', authController.logout);
 router.get('/me', authenticate, authController.getMe);
