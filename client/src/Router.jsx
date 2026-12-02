@@ -13,6 +13,7 @@ import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
 import ResetPasswordPage from './pages/auth/ResetPasswordPage';
 import VerifyEmailPage from './pages/auth/VerifyEmailPage';
 import LegalPage from './pages/legal/LegalPage';
+import WelcomePage from './pages/WelcomePage';
 
 // Main & Feature Pages (Route-based code splitting)
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
@@ -26,10 +27,10 @@ const ReviewPage = lazy(() => import('./pages/review/ReviewPage'));
 const AiChatPage = lazy(() => import('./pages/ai/AiChatPage'));
 const AdminPage = lazy(() => import('./pages/admin/AdminPage'));
 
-function RootRedirect() {
+function HomePage() {
   const { isAuthenticated, isLoading } = useAuthStore();
   if (isLoading) return null;
-  return <Navigate to={isAuthenticated ? '/dashboard' : '/login'} replace />;
+  return isAuthenticated ? <Navigate to="/dashboard" replace /> : <WelcomePage />;
 }
 
 const router = createBrowserRouter([
@@ -83,10 +84,10 @@ const router = createBrowserRouter([
   // Public legal pages
   { path: '/terms', element: <LegalPage mode="terms" /> },
   { path: '/privacy', element: <LegalPage mode="privacy" /> },
-  // Default redirect
+  // Public homepage
   {
     path: '/',
-    element: <RootRedirect />
+    element: <HomePage />
   },
   {
     path: '*',
