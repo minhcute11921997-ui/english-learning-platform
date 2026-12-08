@@ -16,6 +16,7 @@ server/dist/
 # Uploads
 server/uploads/*
 !server/uploads/.gitkeep
+server/storage/
 
 # Logs
 *.log
@@ -34,14 +35,18 @@ server/coverage/
 *.lcov
 tools/test-*.js
 
-# Backups
+# Backups & Junk files
 backups/
+*.bak
+*.bak_*
+*.tmp
 
 # Agent configs
 .agents/
 
 # Report, Thesis & Diagram files
 docs/report/
+docs/visual_paradigm/
 *.docx
 *.vpp
 *.vpp.bak_*
@@ -51,6 +56,8 @@ open_visual_paradigm.bat
 TONG_HOP_CHUC_NANG.md
 doan.txt
 tools/export_thesis_docx.py
+tools/export_ptit_template_docx.py
+tools/patch_v2_review_fixes.py
 tools/generate_drawio.py
 tools/generate_erd_vp.py
 
@@ -60,12 +67,17 @@ tools/output/
 # AI Service local artifacts, venv, training & dataset scripts
 ai-service/.venv/
 ai-service/prototypes.npz
+ai-service/text_embeddings.npz
 ai-service/probe.npz
 ai-service/probe.candidate.npz
 ai-service/probe.npz.bak
 ai-service/vision_finetuned.pt
 ai-service/vision_finetuned.candidate.pt
+ai-service/chat_lora_adapter*
 ai-service/finetune_siglip.py
+ai-service/finetune_chat_vlm.py
+ai-service/package_colab_chat.py
+ai-service/requirements_colab_chat.txt
 ai-service/retrain_probe.py
 ai-service/auto_improve.py
 ai-service/colab_*
@@ -75,8 +87,10 @@ tools/training/
 ai-service/eval/
 *.ipynb
 colab_bundle.zip
+colab_chat_bundle.zip
 ai-service.zip
 ai-service-output-*.zip
+chat-vlm-output-*.zip
 server/uploads/.ai-cache.json
 __pycache__/
 *.pyc
