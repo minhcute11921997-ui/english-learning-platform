@@ -3,6 +3,7 @@ const {
   Vocabulary,
   Topic,
   VocabExample,
+  AiFeedback,
   AdminAuditLog,
   sequelize
 } = require('../models');
@@ -11,6 +12,7 @@ const ApiResponse = require('../utils/apiResponse');
 const catchAsync = require('../utils/catchAsync');
 const AppError = require('../utils/AppError');
 const visionService = require('../services/vision.service');
+const { feedbackStorage } = require('../utils/feedbackStorage');
 
 async function recordAuditLog({ admin_id, action, target_type, target_id, details, ip_address }) {
   if (!AdminAuditLog || typeof AdminAuditLog.create !== 'function') return;
@@ -233,6 +235,185 @@ const getAuditLogs = catchAsync(async (req, res) => {
   return ApiResponse.paginated(res, logs, { page, limit, total }, 'Lấy nhật ký quản trị thành công');
 });
 
+// === KIỂM DUYỆT AI FEEDBACK (DATA FLYWHEEL) ===
+
+const getAiFeedbacks = catchAsync(async (req, res) => {
+  const status = req.query.status || 'pending';
+  const source = req.query.source || 'all';
+  const page = Number(req.query.page || 1);
+  const limit = Number(req.query.limit || 20);
+
+  if (!Number.isInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+    throw new AppError('Invalid pagination.', 400);
+  }
+  if (!['pending', 'approved', 'rejected', 'all'].includes(status)) {
+    throw new AppError('Trạng thái kiểm duyệt không hợp lệ.', 400);
+  }
+  if (!['vision', 'chat', 'all'].includes(source)) {
+    throw new AppError('Nguồn feedback không hợp lệ.', 400);
+  }
+
+  const where = {};
+  if (status !== 'all') where.review_status = status;
+  if (source !== 'all') where.source = source;
+
+  const offset = (page - 1) * limit;
+  const [{ rows: items, count: total }, pendingCount, approvedCount, rejectedCount] = await Promise.all([
+    AiFeedback.findAndCountAll({
+      where,
+      include: [
+        { model: User, as: 'user', attributes: ['id', 'username', 'full_name'] },
+        { model: User, as: 'reviewer', attributes: ['id', 'username'] }
+      ],
+      limit,
+      offset,
+      order: [['created_at', 'DESC']]
+    }),
+    AiFeedback.count({ where: { review_status: 'pending' } }),
+    AiFeedback.count({ where: { review_status: 'approved' } }),
+    AiFeedback.count({ where: { review_status: 'rejected' } })
+  ]);
+
+  return ApiResponse.success(
+    res,
+    {
+      items,
+      counts: {
+        pending: pendingCount,
+        approved: approvedCount,
+        rejected: rejectedCount
+      },
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit))
+      }
+    },
+    'Lấy danh sách AI feedback thành công'
+  );
+});
+
+const getAiFeedbackImage = catchAsync(async (req, res) => {
+  const record = await AiFeedback.findByPk(req.params.id);
+  if (!record || !record.image_hash || !record.image_path) {
+    throw new AppError('Không tìm thấy ảnh cho bản ghi feedback này.', 404);
+  }
+
+  const imgBuffer = await feedbackStorage.readFeedbackImageSafe(record.image_hash);
+  if (!imgBuffer) {
+    throw new AppError('Tệp ảnh không tồn tại trên hệ thống.', 404);
+  }
+
+  res.setHeader('Content-Type', 'image/jpeg');
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Disposition', 'inline; filename="feedback.jpg"');
+  return res.status(200).send(imgBuffer);
+});
+
+const reviewAiFeedback = catchAsync(async (req, res) => {
+  const { reviewStatus, correctedWord, correctedTopicId } = req.body || {};
+  if (!['approved', 'rejected'].includes(reviewStatus)) {
+    throw new AppError('Trạng thái duyệt phải là approved hoặc rejected.', 400);
+  }
+
+  const record = await AiFeedback.findByPk(req.params.id);
+  if (!record) {
+    throw new AppError('Không tìm thấy bản ghi feedback.', 404);
+  }
+
+  let nextCorrectedWord = record.corrected_word;
+  if (correctedWord !== undefined) {
+    if (correctedWord === null || String(correctedWord).trim() === '') {
+      nextCorrectedWord = null;
+    } else {
+      const term = String(correctedWord).trim();
+      const matchedVocab = await Vocabulary.findOne({
+        where: sequelize.where(sequelize.fn('LOWER', sequelize.col('word')), term.toLowerCase())
+      });
+      if (!matchedVocab) {
+        throw new AppError('Thuật ngữ chỉnh sửa không tồn tại trong hệ thống.', 400);
+      }
+      nextCorrectedWord = matchedVocab.word;
+      if (correctedTopicId === undefined && !record.corrected_topic_id) {
+        record.corrected_topic_id = matchedVocab.topic_id;
+      }
+    }
+  }
+
+  if (correctedTopicId !== undefined) {
+    if (correctedTopicId === null || String(correctedTopicId).trim() === '') {
+      record.corrected_topic_id = null;
+    } else {
+      const topic = await Topic.findByPk(Number(correctedTopicId));
+      if (!topic) {
+        throw new AppError('Chủ đề chỉnh sửa không tồn tại.', 400);
+      }
+      record.corrected_topic_id = topic.id;
+    }
+  }
+
+  const hashToCheck = record.image_hash;
+  let shouldCheckOrphan = false;
+
+  if (reviewStatus === 'rejected' && record.image_path) {
+    record.image_path = null;
+    shouldCheckOrphan = Boolean(hashToCheck);
+  }
+
+  record.review_status = reviewStatus;
+  record.corrected_word = nextCorrectedWord;
+  record.reviewed_by = req.user.id;
+  record.reviewed_at = new Date();
+  await record.save();
+
+  if (shouldCheckOrphan) {
+    await feedbackStorage.deleteFeedbackImageIfOrphaned(hashToCheck, AiFeedback).catch(() => {});
+  }
+
+  await recordAuditLog({
+    admin_id: req.user.id,
+    action: 'REVIEW_AI_FEEDBACK',
+    target_type: 'AiFeedback',
+    target_id: record.id,
+    details: {
+      review_status: reviewStatus,
+      corrected_word: record.corrected_word,
+      corrected_topic_id: record.corrected_topic_id
+    },
+    ip_address: req.ip
+  });
+
+  return ApiResponse.success(res, record, 'Cập nhật kiểm duyệt AI feedback thành công');
+});
+
+const deleteAiFeedback = catchAsync(async (req, res) => {
+  const record = await AiFeedback.findByPk(req.params.id);
+  if (!record) {
+    throw new AppError('Không tìm thấy bản ghi feedback.', 404);
+  }
+
+  const imageHash = record.image_hash;
+  const hadImage = Boolean(record.image_path);
+  await record.destroy();
+
+  if (hadImage && imageHash) {
+    await feedbackStorage.deleteFeedbackImageIfOrphaned(imageHash, AiFeedback).catch(() => {});
+  }
+
+  await recordAuditLog({
+    admin_id: req.user.id,
+    action: 'DELETE_AI_FEEDBACK',
+    target_type: 'AiFeedback',
+    target_id: req.params.id,
+    details: { source: record.source, image_hash: imageHash },
+    ip_address: req.ip
+  });
+
+  return ApiResponse.success(res, null, 'Xóa bản ghi AI feedback thành công');
+});
+
 module.exports = {
   getUsers,
   updateUserRole,
@@ -240,5 +421,9 @@ module.exports = {
   createVocabulary,
   updateVocabulary,
   deleteVocabulary,
-  getAuditLogs
+  getAuditLogs,
+  getAiFeedbacks,
+  getAiFeedbackImage,
+  reviewAiFeedback,
+  deleteAiFeedback
 };

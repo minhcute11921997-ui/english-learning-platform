@@ -8,6 +8,7 @@ and dynamic Admin label upsert.
 
 import asyncio
 import collections
+import hmac
 import io
 import json
 import os
@@ -22,12 +23,13 @@ from typing import Any, List, Optional
 import numpy as np
 import torch
 import torch.nn.functional as F
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from PIL import Image, ImageOps
 from pydantic import BaseModel
 from scipy.special import softmax
 from transformers import AutoImageProcessor, AutoModel, AutoProcessor
 
+from chat_engine import ContextChatEngine
 from prompts import build_prompts_for_label
 from train_probe import compute_blended_logits, compute_hybrid_gate_and_intra, unpack_gbdt_trees
 from vision_adapter import apply_vision_checkpoint
@@ -41,11 +43,25 @@ VISION_CKPT_PATH = Path(os.environ.get("VISION_CKPT_PATH", str(BASE_DIR / "visio
 FACETS_PATH = Path(os.environ.get("FACETS_PATH", str(BASE_DIR / "facets.json")))
 LABELS_PATH = Path(os.environ.get("LABELS_PATH", str(BASE_DIR / "labels.json")))
 FEEDBACK_VECTORS_PATH = Path(os.environ.get("FEEDBACK_VECTORS_PATH", str(BASE_DIR / "data" / "feedback_vectors.npz")))
+CHAT_FEEDBACK_PATH = Path(os.environ.get("CHAT_FEEDBACK_PATH", str(BASE_DIR / "data" / "chat_feedback.jsonl")))
+
+
+def verify_internal_key(
+    x_ai_internal_key: Optional[str] = Header(default=None, alias="X-AI-Internal-Key")
+) -> None:
+    expected = os.environ.get("AI_INTERNAL_API_KEY", "").strip()
+    if not expected:
+        return
+    if not x_ai_internal_key or not hmac.compare_digest(x_ai_internal_key, expected):
+        raise HTTPException(status_code=401, detail="Unauthorized internal request")
 
 MAX_BATCH_SIZE = int(os.environ.get("AI_MAX_BATCH_SIZE", "16"))
 BATCH_WAIT_MS = float(os.environ.get("AI_BATCH_WAIT_MS", "15"))
 MAX_QUEUE_SIZE = int(os.environ.get("AI_TIER1_QUEUE_SIZE", "128"))
 QUEUE_TIMEOUT_SEC = float(os.environ.get("AI_QUEUE_TIMEOUT_SEC", "4.5"))
+CHAT_MAX_CONCURRENCY = int(os.environ.get("AI_CHAT_MAX_CONCURRENCY", "2"))
+CHAT_MAX_QUEUE = int(os.environ.get("AI_CHAT_MAX_QUEUE", "32"))
+CHAT_QUEUE_TIMEOUT_SEC = float(os.environ.get("AI_CHAT_QUEUE_TIMEOUT_SEC", "25.0"))
 TEMPERATURE = float(os.environ.get("AI_SOFTMAX_TEMP", "75.0"))
 EMB_RING_MAX = int(os.environ.get("AI_EMB_RING_MAX", "500"))
 ADAPTIVE_2VIEW_MAX_BATCH = int(os.environ.get("AI_ADAPTIVE_2VIEW_MAX_BATCH", "4"))
@@ -79,6 +95,16 @@ class UpsertLabelRequest(BaseModel):
     meaning_vi: str = ""
     image_alt: str = ""
     facet: str = "craft"
+
+
+class ChatFeedbackRequest(BaseModel):
+    context: str
+    predicted_topic_id: Optional[int] = None
+    predicted_words: List[str] = []
+    is_helpful: bool
+    corrected_word: Optional[str] = None
+    comment: Optional[str] = None
+    route: Optional[str] = None
 
 
 @dataclass
@@ -161,8 +187,13 @@ class SiglipEngine:
         if not LABELS_PATH.exists():
             self.allowed_words = None
             return
+        sync_all = os.environ.get("AI_VISION_SYNC_ALL_LABELS", "0") == "1"
         raw = json.loads(LABELS_PATH.read_text(encoding="utf-8")).get("labels", [])
-        words = {str(item["word"]).strip().lower() for item in raw if item.get("word")}
+        words = {
+            str(item["word"]).strip().lower()
+            for item in raw
+            if item.get("word") and (sync_all or item.get("vision_enabled", True))
+        }
         self.allowed_words = words if words else None
 
     def _load_facets(self):
@@ -304,9 +335,12 @@ class SiglipEngine:
     def _sync_missing_labels(self):
         if not LABELS_PATH.exists() or self.model is None or self.processor is None:
             return
+        sync_all = os.environ.get("AI_VISION_SYNC_ALL_LABELS", "0") == "1"
         raw = json.loads(LABELS_PATH.read_text(encoding="utf-8")).get("labels", [])
         existing = {w.lower() for w in self.words}
         for item in raw:
+            if not sync_all and item.get("vision_enabled") is False:
+                continue
             word = str(item.get("word") or "").strip()
             if not word or word.lower() in existing:
                 continue
@@ -729,10 +763,64 @@ class SiglipEngine:
 
 
 engine = SiglipEngine()
+chat_engine = ContextChatEngine(LABELS_PATH)
+_chat_feedback_lock = threading.Lock()
+
+
+class ChatConcurrencyGuard:
+    """Dedicated concurrency & queue guard isolating Chat requests from Vision batches."""
+
+    def __init__(self, max_concurrency: int, max_waiting: int, timeout_sec: float):
+        self.max_concurrency = max(1, max_concurrency)
+        self.max_waiting = max(1, max_waiting)
+        self.timeout_sec = max(0.5, timeout_sec)
+        self._sem: Optional[asyncio.Semaphore] = None
+        self._loop: Optional[asyncio.AbstractEventLoop] = None
+        self.active = 0
+        self.waiting = 0
+
+    def reset_for_loop(self) -> None:
+        self._loop = asyncio.get_running_loop()
+        self._sem = asyncio.Semaphore(self.max_concurrency)
+        self.active = 0
+        self.waiting = 0
+
+    def _ensure_sem(self) -> asyncio.Semaphore:
+        loop = asyncio.get_running_loop()
+        if self._sem is None or self._loop is not loop:
+            self._loop = loop
+            self._sem = asyncio.Semaphore(self.max_concurrency)
+        return self._sem
+
+    async def run(self, fn, *args):
+        if self.waiting >= self.max_waiting:
+            raise HTTPException(status_code=429, detail="AI Chat queue is full, please retry shortly")
+        sem = self._ensure_sem()
+        self.waiting += 1
+        acquired = False
+        try:
+            await asyncio.wait_for(sem.acquire(), timeout=self.timeout_sec)
+            acquired = True
+            self.waiting -= 1
+            self.active += 1
+            return await asyncio.to_thread(fn, *args)
+        except asyncio.TimeoutError:
+            self.waiting -= 1
+            raise HTTPException(status_code=504, detail="AI Chat queue wait timed out")
+        finally:
+            if acquired:
+                self.active -= 1
+                sem.release()
+
+
+chat_guard = ChatConcurrencyGuard(CHAT_MAX_CONCURRENCY, CHAT_MAX_QUEUE, CHAT_QUEUE_TIMEOUT_SEC)
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    chat_guard.reset_for_loop()
+    if not os.environ.get("AI_SKIP_CHAT_LOAD"):
+        chat_engine.load()
     if not os.environ.get("AI_SKIP_MODEL_LOAD"):
         engine.load()
         engine.queue = asyncio.Queue(maxsize=MAX_QUEUE_SIZE)
@@ -744,13 +832,22 @@ async def lifespan(_app: FastAPI):
             engine.worker_task.cancel()
 
 
-app = FastAPI(title="EngLearn Vision Classifier", version="2.1.0", lifespan=lifespan)
+app = FastAPI(title="EngLearn Vision & Context AI Service", version="2.3.0", lifespan=lifespan)
 
 
 @app.get("/health")
 def health() -> dict[str, Any]:
+    chat_info = chat_engine.status()
+    chat_info.update(
+        {
+            "active_requests": chat_guard.active,
+            "queue_waiting": chat_guard.waiting,
+            "max_concurrency": chat_guard.max_concurrency,
+            "max_queue_size": chat_guard.max_waiting,
+        }
+    )
     return {
-        "status": "ok" if engine.ready else "initializing",
+        "status": "ok" if (engine.ready or chat_engine.ready) else "initializing",
         "device": engine.device,
         "dtype": str(engine.dtype),
         "model": MODEL_NAME,
@@ -766,21 +863,28 @@ def health() -> dict[str, Any]:
         "adaptive_2view_max_batch": ADAPTIVE_2VIEW_MAX_BATCH,
         "total_requests": engine.total_requests,
         "total_batches": engine.total_batches,
+        "chat": chat_info,
     }
 
 
-@app.post("/reload")
+@app.post("/reload", dependencies=[Depends(verify_internal_key)])
 def reload_artifacts() -> dict[str, Any]:
     engine.reload_artifacts()
-    return {"status": "ok", "has_probe": engine.has_probe, "num_facets": len(engine.facet_indices)}
+    chat_engine.reload()
+    return {
+        "status": "ok",
+        "has_probe": engine.has_probe,
+        "num_facets": len(engine.facet_indices),
+        "chat": chat_engine.status(),
+    }
 
 
-@app.post("/record-feedback")
+@app.post("/record-feedback", dependencies=[Depends(verify_internal_key)])
 def record_feedback(req: FeedbackRequest) -> dict[str, Any]:
     return engine.record_feedback(req)
 
 
-@app.post("/upsert-label")
+@app.post("/upsert-label", dependencies=[Depends(verify_internal_key)])
 def upsert_label(req: UpsertLabelRequest) -> dict[str, Any]:
     return engine.upsert_label(req)
 
@@ -799,3 +903,68 @@ async def classify(file: UploadFile = File(...)) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="Invalid or corrupted image file")
 
     return await engine.classify(img)
+
+
+@app.post("/chat-feedback", dependencies=[Depends(verify_internal_key)])
+def record_chat_feedback(req: ChatFeedbackRequest) -> dict[str, Any]:
+    ctx = req.context.strip()
+    if not ctx:
+        raise HTTPException(status_code=400, detail="Empty context")
+    entry = {
+        "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "context": ctx[:2000],
+        "predicted_topic_id": req.predicted_topic_id,
+        "predicted_words": [w.strip() for w in req.predicted_words if w.strip()][:10],
+        "is_helpful": bool(req.is_helpful),
+        "corrected_word": req.corrected_word.strip()[:100] if req.corrected_word else None,
+        "comment": req.comment.strip()[:500] if req.comment else None,
+        "route": req.route,
+    }
+    with _chat_feedback_lock:
+        CHAT_FEEDBACK_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with CHAT_FEEDBACK_PATH.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    return {"status": "recorded", "saved": True}
+
+
+@app.post("/chat-recommend")
+async def chat_recommend(
+    context: str = Form(""),
+    top_k: int = Form(5),
+    topic_id: Optional[int] = Form(None),
+    file: Optional[UploadFile] = File(None),
+) -> dict[str, Any]:
+    cleaned_context = (context or "").strip()
+    if len(cleaned_context) > 2000:
+        raise HTTPException(status_code=400, detail="Context too long (max 2000 characters)")
+
+    img: Optional[Image.Image] = None
+    vision_result: Optional[dict[str, Any]] = None
+    if file is not None:
+        raw = await file.read()
+        if not raw:
+            raise HTTPException(status_code=400, detail="Empty image upload")
+        if len(raw) > 8 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Image too large (max 8MB)")
+        try:
+            img = await asyncio.to_thread(_decode_image, raw)
+        except Exception:
+            raise HTTPException(status_code=400, detail="Invalid or corrupted image file")
+
+        if engine.ready and engine.queue is not None:
+            try:
+                vision_result = await engine.classify(img)
+            except Exception:
+                vision_result = None
+
+    if not cleaned_context and img is None:
+        raise HTTPException(status_code=400, detail="Either Vietnamese context text or image file is required")
+
+    return await chat_guard.run(
+        chat_engine.recommend,
+        cleaned_context,
+        img,
+        vision_result,
+        top_k,
+        topic_id,
+    )

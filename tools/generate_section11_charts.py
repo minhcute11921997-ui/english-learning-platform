@@ -41,8 +41,8 @@ def gen_fig_1_1_international_sources():
         "Concise Oxford\nArt Terms",
         "Oxford Art Online\n(Grove Art)",
     ]
-    dict_vals = [450, 1900, 300000]
-    dict_txt = ["> 450 mục từ", "> 1.900 mục từ", "> 300.000 bài viết"]
+    dict_vals = [450, 1900, 30000]
+    dict_txt = ["> 450 mục từ", "> 1.900 mục từ", "> 30.000 bài viết"]
     x1 = np.arange(len(dict_labels))
 
     bars1 = ax1.bar(
@@ -50,7 +50,7 @@ def gen_fig_1_1_international_sources():
         facecolor="#FFFFFF", edgecolor="#000000", linewidth=1.1, hatch="///",
     )
     ax1.set_yscale("log")
-    ax1.set_ylim(100, 1500000)
+    ax1.set_ylim(100, 200000)
     for b, lbl in zip(bars1, dict_txt):
         h = b.get_height()
         ax1.text(b.get_x() + b.get_width() / 2, h * 1.28, lbl, ha="center", va="bottom", fontsize=8.5, fontweight="bold")

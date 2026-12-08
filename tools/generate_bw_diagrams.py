@@ -94,14 +94,14 @@ def gen_fig_1_1():
     r_no = 100 * np.exp(-t / 2.2)
     ax.plot(t, r_no, color="#000000", linestyle=":", linewidth=1.6, label="Không ôn tập (đường cong Ebbinghaus gốc)")
 
-    # On tap SM-2 tai ngay 1, 6, 15
+    # On tap SM-2 tich luy tai ngay 1 (I=1), ngay 7 (+6), ngay 22 (+15)
     t_all = []
     r_all = []
     segments = [
         (0, 1, 2.2, 100),
-        (1, 6, 7.5, 100),
-        (6, 15, 18.0, 100),
-        (15, 30, 45.0, 100),
+        (1, 7, 7.5, 100),
+        (7, 22, 18.0, 100),
+        (22, 35, 45.0, 100),
     ]
     for idx, (t0, t1, s, r0) in enumerate(segments):
         ts = np.linspace(t0, t1, 100)
@@ -111,18 +111,18 @@ def gen_fig_1_1():
         if idx < len(segments) - 1:
             ax.plot([t1, t1], [rs[-1], 100], color="#000000", linestyle="--", linewidth=1.1)
 
-    ax.plot(t_all, r_all, color="#000000", linestyle="-", linewidth=2.0, label="Ôn tập ngắt quãng theo thuật toán SM-2")
-    ax.axhline(65, color="#000000", linestyle="-.", linewidth=0.9, label="Ngưỡng duy trì trí nhớ mục tiêu (65%)")
+    ax.plot(t_all, r_all, color="#000000", linestyle="-", linewidth=2.0, label="Ôn tập ngắt quãng theo thuật toán SM-2 (mô phỏng)")
+    ax.axhline(65, color="#000000", linestyle="-.", linewidth=0.9, label="Ngưỡng kích hoạt ôn tập (65%)")
 
-    for day, txt in [(1, "Ôn lần 1\n(I=1 ngày)"), (6, "Ôn lần 2\n(I=6 ngày)"), (15, "Ôn lần 3\n(I=15 ngày)")]:
+    for day, txt in [(1, "Ngày 1\n(I=1)"), (7, "Ngày 7\n(I=6)"), (22, "Ngày 22\n(I=15)")]:
         ax.scatter([day], [100], color="#000000", s=24, zorder=5)
         ax.annotate(txt, xy=(day, 100), xytext=(day + 0.6, 104), fontsize=8.5, ha="left")
 
-    ax.set_xlim(0, 30)
+    ax.set_xlim(0, 35)
     ax.set_ylim(0, 118)
-    ax.set_xlabel("Thời gian (ngày)", fontsize=10.5)
+    ax.set_xlabel("Thời gian tích lũy kể từ ngày 0 (ngày)", fontsize=10.5)
     ax.set_ylabel("Tỷ lệ ghi nhớ kiến thức R (%)", fontsize=10.5)
-    ax.set_title("Mô phỏng đường cong quên lãng Ebbinghaus và tác động của thuật toán SM-2", fontsize=11, fontweight="bold", pad=10)
+    ax.set_title("Mô phỏng minh họa đường cong quên lãng Ebbinghaus và thuật toán SM-2", fontsize=11, fontweight="bold", pad=10)
     ax.grid(True, linestyle=":", linewidth=0.5, color="#888888")
     ax.legend(loc="lower right", frameon=True, edgecolor="#000000", facecolor="#FFFFFF", fontsize=9)
     save_bw(fig, "fig_1_1_ebbinghaus_srs.png")
@@ -551,14 +551,14 @@ def gen_fig_4_1():
     fig, ax = plt.subplots(figsize=(7.6, 4.3))
     metrics = ["Zero-shot\nTop-1", "Linear Probe\nTop-1", "Linear Probe\nTop-3", "Conformal\nCoverage", "OOD\nRejection"]
     before = [54.49, 73.60, 86.52, 80.34, 100.0]
-    after = [90.61, 90.70, 97.36, 91.44, 97.69]
+    after = [85.27, 86.47, 96.59, 90.50, 96.86]
 
     x = np.arange(len(metrics))
     w = 0.35
 
-    b1 = ax.bar(x - w / 2, before, w, label="Phiên bản cơ sở (n_in = 178, n_ood = 29)",
+    b1 = ax.bar(x - w / 2, before, w, label="Bản cơ sở (tập n_in = 178, n_ood = 29)",
                 facecolor="#FFFFFF", edgecolor="#000000", linewidth=1.1, hatch="///")
-    b2 = ax.bar(x + w / 2, after, w, label="Phiên bản hoàn thiện (n_in = 2.162, n_ood = 173)",
+    b2 = ax.bar(x + w / 2, after, w, label="Bản v14 (tập n_in = 4.813, n_ood = 191; CPU FP32)",
                 facecolor="#FFFFFF", edgecolor="#000000", linewidth=1.1, hatch="...")
 
     for bar in b1:
@@ -570,9 +570,9 @@ def gen_fig_4_1():
 
     ax.set_xticks(x)
     ax.set_xticklabels(metrics, fontsize=9.5)
-    ax.set_ylim(0, 114)
+    ax.set_ylim(0, 116)
     ax.set_ylabel("Tỷ lệ đạt (%)", fontsize=10.5)
-    ax.set_title("So sánh chỉ số đánh giá AI Vision trước và sau tối ưu mô hình", fontsize=11, fontweight="bold", pad=10)
+    ax.set_title("So sánh chỉ số AI Vision (đo trên 2 tập mẫu khác nhau)", fontsize=11, fontweight="bold", pad=10)
     ax.grid(axis="y", linestyle=":", linewidth=0.5, color="#888888")
     ax.legend(loc="lower right", frameon=True, edgecolor="#000000", facecolor="#FFFFFF", fontsize=9)
     save_bw(fig, "fig_4_1_ai_benchmark.png")
@@ -584,11 +584,11 @@ def gen_fig_4_1():
 def gen_fig_4_2():
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(8.4, 4.1))
 
-    # Panel 1: Per-facet
-    facets = ["Chất liệu & Kỹ thuật\n(Medium, n=727)", "Thủ công mỹ nghệ\n(Craft, n=1.435)"]
-    g_top1 = [84.87, 93.66]
-    w_top1 = [86.24, 94.36]
-    g_top3 = [95.19, 98.47]
+    # Panel 1: Per-facet (v14, n_in=4813)
+    facets = ["Chất liệu & Kỹ thuật\n(Medium, n=1.788)", "Thủ công mỹ nghệ\n(Craft, n=3.025)"]
+    g_top1 = [82.49, 88.83]
+    w_top1 = [85.07, 90.05]
+    g_top3 = [95.97, 96.96]
     x1 = np.arange(len(facets))
     w1 = 0.25
 
@@ -603,14 +603,14 @@ def gen_fig_4_2():
     ax1.set_xticklabels(facets, fontsize=9)
     ax1.set_ylim(50, 116)
     ax1.set_ylabel("Độ chính xác (%)", fontsize=10)
-    ax1.set_title("Độ chính xác theo khía cạnh (Per-Facet)", fontsize=10, fontweight="bold")
+    ax1.set_title("Độ chính xác theo khía cạnh (v14)", fontsize=10, fontweight="bold")
     ax1.grid(axis="y", linestyle=":", linewidth=0.5, color="#888888")
     ax1.legend(loc="upper left", ncol=2, frameon=True, edgecolor="#000000", facecolor="#FFFFFF", fontsize=7.8)
 
-    # Panel 2: Gold benchmark by source
-    sources = ["Cleveland CMA\n(n=58)", "V&A London\n(n=13)", "Wikimedia\n(n=13)", "Tổng Gold\n(n=87)"]
-    gold_t1 = [82.76, 76.92, 84.62, 81.61]
-    gold_t3 = [98.28, 92.31, 100.0, 97.70]
+    # Panel 2: Gold benchmark by source (v14)
+    sources = ["Cleveland CMA\n(n=56)", "V&A London\n(n=13)", "Wikimedia\n(n=14)", "Tổng Gold\n(n=87)"]
+    gold_t1 = [85.71, 92.31, 78.57, 85.06]
+    gold_t3 = [100.0, 92.31, 92.86, 97.70]
     x2 = np.arange(len(sources))
     w2 = 0.34
 

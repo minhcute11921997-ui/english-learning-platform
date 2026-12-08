@@ -20,4 +20,10 @@ router.delete('/vocabularies/:id', adminController.deleteVocabulary);
 // Nhật ký thao tác quản trị (Audit Logs)
 router.get('/audit-logs', adminController.getAuditLogs);
 
+// Kiểm duyệt AI Feedback (Human-in-the-loop Data Flywheel)
+router.get('/ai-feedback', adminController.getAiFeedbacks);
+router.get('/ai-feedback/:id/image', adminController.getAiFeedbackImage);
+router.patch('/ai-feedback/:id/review', adminController.reviewAiFeedback);
+router.delete('/ai-feedback/:id', adminController.deleteAiFeedback);
+
 module.exports = router;

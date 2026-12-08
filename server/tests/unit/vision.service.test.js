@@ -472,4 +472,100 @@ describe('VisionService v2 - Probe, Facets, Persistent Cache & Tier-2 Modes', ()
     await service.getVocabMap();
     expect(vocabLoads).toBe(2);
   });
+
+  test('chatRecommend forwards Vietnamese context + image to /chat-recommend and enriches DB vocabulary', async () => {
+    let calledUrl = '';
+    const fetchImpl = async (url) => {
+      calledUrl = url;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          status: 'matched',
+          is_ood: false,
+          reply: 'Chủ đề phù hợp là Các loại tranh.',
+          predicted_topic: { id: 1, name: 'Types of Paintings', name_vi: 'Các loại tranh' },
+          items: [
+            {
+              word: 'oil painting',
+              topic_id: 1,
+              topic_name: 'Types of Paintings',
+              topic_name_vi: 'Các loại tranh',
+              meaning_vi: 'tranh sơn dầu',
+              confidence: 0.94,
+              reason_vi: 'Khớp từ khóa tranh sơn dầu',
+              cultural_note: 'Kỹ thuật sơn dầu cổ điển',
+              image_url: '/images/vocab/oil_painting.jpg'
+            }
+          ],
+          vision_hints: [{ word: 'oil painting', prob: 0.88 }],
+          used_image: true,
+          backend: 'grounded_retrieval',
+          model: 'catalog-tfidf-v1'
+        })
+      };
+    };
+
+    const service = new VisionService({
+      aiConfig: makeConfig(),
+      fetchImpl,
+      persistPath: null,
+      vocabLoader: async () => MOCK_VOCABS
+    });
+
+    const buf = await makeTestJpeg(45, 75, 115);
+    const out = await service.chatRecommend({
+      context: 'Bức tranh sơn dầu trên vải toan',
+      imageBuffer: buf,
+      topK: 5
+    });
+
+    expect(calledUrl).toContain('/chat-recommend');
+    expect(out.status).toBe('matched');
+    expect(out.cached).toBe(false);
+    expect(out.isOod).toBe(false);
+    expect(out.usedImage).toBe(true);
+    expect(out.items[0].word).toBe('oil painting');
+    expect(out.items[0].vocabulary.id).toBe(1);
+
+    // Repeat identical context + image hits chatCache without calling ai-service again
+    let callsAfterFirst = 0;
+    service.fetchImpl = async () => {
+      callsAfterFirst += 1;
+      throw new Error('Should not hit network on cache hit');
+    };
+    const cachedOut = await service.chatRecommend({
+      context: 'Bức tranh sơn dầu trên vải toan',
+      imageBuffer: buf,
+      topK: 5
+    });
+    expect(callsAfterFirst).toBe(0);
+    expect(cachedOut.cached).toBe(true);
+    expect(cachedOut.items[0].word).toBe('oil painting');
+    expect(service.getMetrics().chatCacheHits).toBe(1);
+  });
+
+  test('submitChatFeedback forwards payload to /chat-feedback', async () => {
+    let postedBody = null;
+    const service = new VisionService({
+      aiConfig: makeConfig(),
+      fetchImpl: async (url, opts) => {
+        expect(url).toContain('/chat-feedback');
+        postedBody = JSON.parse(opts.body);
+        return { ok: true, status: 200, json: async () => ({ status: 'recorded', saved: true }) };
+      },
+      persistPath: null,
+      vocabLoader: async () => MOCK_VOCABS
+    });
+
+    const res = await service.submitChatFeedback({
+      context: 'tạc tượng gỗ mít',
+      predictedTopicId: 2,
+      predictedWords: ['woodcarving'],
+      isHelpful: true
+    });
+    expect(res.saved).toBe(true);
+    expect(postedBody.context).toBe('tạc tượng gỗ mít');
+    expect(postedBody.is_helpful).toBe(true);
+  });
 });

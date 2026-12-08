@@ -38,11 +38,14 @@ def main():
     parser.add_argument("--vision-ckpt", default=str(Path(__file__).parent / "vision_finetuned.pt"))
     parser.add_argument("--text-weight", type=float, default=0.90)
     parser.add_argument("--img-weight", type=float, default=0.10)
+    parser.add_argument("--include-all", action="store_true", help="Include labels with vision_enabled=false")
     args = parser.parse_args()
 
     with open(args.labels, "r", encoding="utf-8") as f:
         data = json.load(f)
-    labels = data["labels"]
+    raw_labels = data["labels"]
+    labels = raw_labels if args.include_all else [it for it in raw_labels if it.get("vision_enabled", True)]
+    print(f"Using {len(labels)}/{len(raw_labels)} labels for Vision prototypes (include_all={args.include_all}).")
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     dtype = torch.float16 if device == "cuda" else torch.float32

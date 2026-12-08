@@ -84,6 +84,7 @@ def client(monkeypatch):
 
     monkeypatch.setattr(ai_app.engine, "load", fake_load)
     monkeypatch.setattr(ai_app.engine, "_infer_batch", fake_infer)
+    monkeypatch.setattr(ai_app.chat_engine, "requested_backend", "grounded_retrieval")
 
     with TestClient(ai_app.app) as c:
         yield c
@@ -463,6 +464,179 @@ def test_dual_backbone_dino_and_gbdt_stacker(tmp_path):
     assert np.all(np.isfinite(out))
     # Sample 1 already leans class 1 in SigLIP and class 2 in DINOv2; sample 0 sees DINOv2+GBDT boost class 2 above class 3
     assert out[0, 2] > out[0, 3]
+
+
+def test_health_includes_chat_status(client):
+    res = client.get("/health")
+    assert res.status_code == 200
+    body = res.json()
+    assert "chat" in body
+    assert body["chat"]["ready"] is True
+    assert body["chat"]["num_topics"] == 17
+    assert body["chat"]["num_items"] == 408
+
+
+def test_chat_recommend_vietnamese_text_only_and_new_topics(client):
+    # Query targeting newly imported Topic 3 (Painting Tools & Materials) & Topic 4 (Techniques)
+    res = client.post(
+        "/chat-recommend",
+        data={
+            "context": "Họa sĩ đặt khung vải toan lên giá vẽ rồi dùng dao trộn màu trét lớp sơn dày impasto",
+            "top_k": "5",
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "matched"
+    assert body["is_ood"] is False
+    assert body["used_image"] is False
+    assert body["predicted_topic"]["id"] in {3, 4}
+    words = [it["word"].lower() for it in body["items"]]
+    assert any(w in words for w in ("easel", "palette knife", "canvas", "impasto"))
+    assert len(body["items"]) <= 5
+
+
+def test_chat_recommend_vietnamese_text_plus_image_fusion(client):
+    res = client.post(
+        "/chat-recommend",
+        data={"context": "Bức tranh này vẽ theo phong cách gì và dùng chất liệu nào?", "top_k": "4"},
+        files={"file": ("sample.jpg", _make_jpeg_bytes(), "image/jpeg")},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "matched"
+    assert body["used_image"] is True
+    assert len(body["vision_hints"]) > 0
+    words = [it["word"].lower() for it in body["items"]]
+    # fake_infer returns portrait + oil painting
+    assert any(w in words for w in ("portrait", "oil painting"))
+
+
+def test_chat_recommend_topic_filter_and_vietnamese_craft_villages(client):
+    res = client.post(
+        "/chat-recommend",
+        data={
+            "context": "Giới thiệu các sản phẩm làng nghề Việt Nam như tranh Đông Hồ và nón lá",
+            "top_k": "5",
+            "topic_id": "16",
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "matched"
+    assert body["predicted_topic"]["id"] == 16
+    words = [it["word"].lower() for it in body["items"]]
+    assert any(w in words for w in ("dong ho painting", "conical hat"))
+
+
+def test_chat_recommend_ood_vietnamese_rejected(client):
+    res = client.post(
+        "/chat-recommend",
+        data={"context": "Hôm nay thời tiết Hà Nội mưa to quá, tối nay ăn phở bò hay bún chả?"},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "out_of_scope"
+    assert body["is_ood"] is True
+    assert body["items"] == []
+    assert body["predicted_topic"] is None
+
+
+def test_chat_recommend_validation_errors(client):
+    res_empty = client.post("/chat-recommend", data={"context": "   "})
+    assert res_empty.status_code == 400
+
+    res_bad_img = client.post(
+        "/chat-recommend",
+        data={"context": "tranh sơn dầu"},
+        files={"file": ("bad.jpg", b"not-an-image", "image/jpeg")},
+    )
+    assert res_bad_img.status_code == 400
+
+
+def test_chat_bm25_colloquial_synonyms_and_smart_routing(client):
+    # Colloquial phrasing ("tạc tượng gỗ mít") should resolve to woodcarving via offline enriched synonyms + fast_path
+    r_fast = client.post(
+        "/chat-recommend",
+        data={"context": "Nghệ nhân tạc tượng gỗ mít rất tinh xảo", "top_k": "5"},
+    )
+    assert r_fast.status_code == 200
+    body_fast = r_fast.json()
+    assert body_fast["status"] == "matched"
+    assert body_fast["route"] == "fast_path"
+    assert any(it["word"].lower() == "woodcarving" for it in body_fast["items"])
+
+    # Multimodal image+context must route to slow path (not fast_path)
+    r_img = client.post(
+        "/chat-recommend",
+        data={"context": "tranh sơn dầu", "top_k": "3"},
+        files={"file": ("sample.jpg", _make_jpeg_bytes(), "image/jpeg")},
+    )
+    assert r_img.status_code == 200
+    assert r_img.json()["route"] in {"grounded_slow_path", "vlm_slow_path"}
+
+    # Check /health reports chat queue isolation & routing counters
+    h = client.get("/health").json()["chat"]
+    assert h["max_concurrency"] >= 1
+    assert "fast_path_hits" in h and h["fast_path_hits"] >= 1
+
+
+def test_chat_feedback_persists_jsonl(client, tmp_path, monkeypatch):
+    fb_path = tmp_path / "chat_feedback.jsonl"
+    monkeypatch.setattr(ai_app, "CHAT_FEEDBACK_PATH", fb_path)
+
+    bad = client.post("/chat-feedback", json={"context": "   ", "is_helpful": True})
+    assert bad.status_code == 400
+
+    ok = client.post(
+        "/chat-feedback",
+        json={
+            "context": "chuốt đất sét trên bàn xoay",
+            "predicted_topic_id": 11,
+            "predicted_words": ["potter's wheel", "clay"],
+            "is_helpful": True,
+            "route": "fast_path",
+        },
+    )
+    assert ok.status_code == 200
+    assert ok.json()["saved"] is True
+    lines = fb_path.read_text(encoding="utf-8").strip().splitlines()
+    assert len(lines) == 1
+    assert "potter's wheel" in lines[0]
+
+
+def test_internal_endpoints_require_key_when_configured(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("AI_INTERNAL_API_KEY", "super-secret-internal-key")
+    fb_path = tmp_path / "chat_feedback.jsonl"
+    monkeypatch.setattr(ai_app, "CHAT_FEEDBACK_PATH", fb_path)
+
+    # Missing key -> 401 across all internal write/admin endpoints
+    assert client.post("/chat-feedback", json={"context": "tranh sơn mài", "is_helpful": True}).status_code == 401
+    assert client.post(
+        "/record-feedback",
+        json={"emb_id": "none", "corrected_word": "portrait", "is_correct": False},
+    ).status_code == 401
+    assert client.post("/reload").status_code == 401
+    assert client.post("/upsert-label", json={"word": "ink"}).status_code == 401
+
+    # Wrong key -> 401
+    assert client.post(
+        "/chat-feedback",
+        headers={"X-AI-Internal-Key": "wrong-key"},
+        json={"context": "tranh sơn mài", "is_helpful": True},
+    ).status_code == 401
+
+    # Matching key -> 200
+    ok = client.post(
+        "/chat-feedback",
+        headers={"X-AI-Internal-Key": "super-secret-internal-key"},
+        json={"context": "tranh sơn mài", "is_helpful": True},
+    )
+    assert ok.status_code == 200
+    assert ok.json()["saved"] is True
+
+
+
 
 
 

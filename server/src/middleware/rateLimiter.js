@@ -67,9 +67,26 @@ const aiLimiter = rateLimit({
   }
 });
 
+/**
+ * Giới hạn tần suất gửi AI feedback (chống spam đánh giá và làm đầy ổ cứng)
+ */
+const aiFeedbackLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 giờ
+  max: process.env.NODE_ENV === 'production' ? 30 : 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: isInternalTest,
+  keyGenerator: (req) => (req.user?.id ? `user:${req.user.id}` : ipKeyGenerator(req.ip || '')),
+  message: {
+    status: 'error',
+    message: 'Bạn đã gửi quá nhiều đánh giá AI trong 1 giờ. Vui lòng thử lại sau.'
+  }
+});
+
 module.exports = {
   apiLimiter,
   authLimiter,
   heavyLimiter,
-  aiLimiter
+  aiLimiter,
+  aiFeedbackLimiter
 };

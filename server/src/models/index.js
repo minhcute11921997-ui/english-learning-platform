@@ -47,6 +47,7 @@ RefreshToken.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 User.hasMany(AdminAuditLog, { foreignKey: 'admin_id', as: 'auditLogs' });
 AdminAuditLog.belongsTo(User, { foreignKey: 'admin_id', as: 'admin' });
 AiFeedback.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+AiFeedback.belongsTo(User, { foreignKey: 'reviewed_by', as: 'reviewer' });
 
 // Topic associations
 Topic.hasMany(Vocabulary, { foreignKey: 'topic_id', as: 'vocabularies' });

@@ -15,7 +15,33 @@
         "calligraphy", "sculpture", "weaving", "glassblowing", "silversmithing",
         "jewelry design", "leathercraft", "quilting", "printmaking", "engraving",
         "mosaic", "basketry", "tapestry", "gilding", "stonemasonry",
-        "origami", "blacksmithing"
+        "origami", "blacksmithing", "loom", "chisel", "anvil", "wicker"
+      ]
+    },
+    "tool": {
+      "label_vi": "Dụng cụ & Vật liệu hội họa",
+      "words": [
+        "easel", "palette knife", "canvas", "paintbrush", "sketchbook", "graphite pencil"
+      ]
+    },
+    "genre": {
+      "label_vi": "Thể loại & Trường phái tranh",
+      "words": [
+        "portrait", "still life", "cityscape", "marine art", "animal painting",
+        "history painting", "self-portrait", "impressionism", "cubism"
+      ]
+    },
+    "ceramics_glass": {
+      "label_vi": "Gốm sứ & Thủy tinh mỹ nghệ",
+      "words": [
+        "kiln", "potter's wheel", "porcelain", "terracotta", "stained glass", "celadon"
+      ]
+    },
+    "vietnam_craft": {
+      "label_vi": "Làng nghề & Truyền thống Việt Nam",
+      "words": [
+        "Dong Ho painting", "Bat Trang pottery", "conical hat",
+        "paper lantern", "silk weaving", "mother-of-pearl inlay"
       ]
     }
   }

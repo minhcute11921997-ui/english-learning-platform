@@ -62,10 +62,14 @@ module.exports = {
   ai: {
     enabled: process.env.AI_ENABLED !== 'false',
     aiServiceUrl: process.env.AI_SERVICE_URL || 'http://localhost:8001',
+    internalApiKey: process.env.AI_INTERNAL_API_KEY || '',
+    feedbackStorageDir: process.env.AI_FEEDBACK_STORAGE_DIR || path.resolve(__dirname, '../../storage/feedback_images'),
+    tmpStorageDir: process.env.AI_TMP_STORAGE_DIR || path.resolve(__dirname, '../../storage/tmp_ai'),
     ollamaUrl: process.env.OLLAMA_URL || process.env.OLLAMA_BASE_URL || 'http://localhost:11434',
     visionModel: process.env.AI_VISION_MODEL || 'qwen2.5vl:7b',
     tier2Mode: process.env.AI_TIER2_MODE || 'off', // 'off' | 'async' | 'sync'
     tier1TimeoutMs: parseInt(process.env.AI_TIER1_TIMEOUT_MS, 10) || 5000,
+    chatTimeoutMs: parseInt(process.env.AI_CHAT_TIMEOUT_MS, 10) || 30000,
     tier2TimeoutMs: parseInt(process.env.AI_TIER2_TIMEOUT_MS, 10) || 15000,
     tier2Concurrency: parseInt(process.env.AI_TIER2_CONCURRENCY, 10) || 1,
     tier2MaxQueue: parseInt(process.env.AI_TIER2_MAX_QUEUE, 10) || 20,

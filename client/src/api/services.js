@@ -45,7 +45,11 @@ export const adminApi = {
   createVocab: (data) => api.post('/admin/vocabularies', data),
   updateVocab: (id, data) => api.put(`/admin/vocabularies/${id}`, data),
   deleteVocab: (id) => api.delete(`/admin/vocabularies/${id}`),
-  getAuditLogs: (params) => api.get('/admin/audit-logs', { params })
+  getAuditLogs: (params) => api.get('/admin/audit-logs', { params }),
+  getAiFeedbacks: (params) => api.get('/admin/ai-feedback', { params }),
+  getAiFeedbackImage: (id) => api.get(`/admin/ai-feedback/${id}/image`, { responseType: 'blob' }),
+  reviewAiFeedback: (id, data) => api.patch(`/admin/ai-feedback/${id}/review`, data),
+  deleteAiFeedback: (id) => api.delete(`/admin/ai-feedback/${id}`)
 };
 
 export const statsApi = {
@@ -72,6 +76,12 @@ export const aiApi = {
       headers: { 'Content-Type': 'multipart/form-data' },
       timeout: 30000
     }),
+  chat: (formData) =>
+    api.post('/ai/chat', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 45000
+    }),
+  chatFeedback: (data) => api.post('/ai/chat-feedback', data),
   refineStatus: (jobId) => api.get(`/ai/refine/${jobId}`, { timeout: 5000 }),
   feedback: (data) => api.post('/ai/feedback', data)
 };

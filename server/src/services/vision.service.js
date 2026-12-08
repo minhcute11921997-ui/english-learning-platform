@@ -4,6 +4,7 @@ const config = require('../config/app');
 const AppError = require('../utils/AppError');
 const { BoundedAsyncQueue, QueueFullError, QueueTimeoutError } = require('../utils/asyncQueue');
 const { PersistentVisionCache, rawPixelsToDHash, findInFlightByDHash } = require('../utils/persistentCache');
+const { feedbackStorage } = require('../utils/feedbackStorage');
 
 const OFF_TOPIC_MESSAGE =
   'Ảnh này không thuộc các loại tranh hoặc tác phẩm mỹ nghệ trong EngLearn. Vui lòng thử ảnh tranh vẽ, tác phẩm điêu khắc hoặc đồ thủ công mỹ nghệ.';
@@ -23,6 +24,11 @@ class VisionService {
       maxEntries: this.aiConfig.cacheMaxEntries || 1000,
       ttlMs: this.aiConfig.cacheTtlMs || 30 * 60 * 1000,
       persistPath: deps.persistPath !== undefined ? deps.persistPath : this.aiConfig.cachePersistPath
+    });
+    this.chatCache = new PersistentVisionCache({
+      maxEntries: this.aiConfig.chatCacheMaxEntries || 500,
+      ttlMs: this.aiConfig.cacheTtlMs || 30 * 60 * 1000,
+      persistPath: null
     });
     this.inFlight = new Map();
     this.refineJobs = new Map();
@@ -45,6 +51,8 @@ class VisionService {
       tier1Rejected: 0,
       tier2Calls: 0,
       tier2Fallbacks: 0,
+      chatRequests: 0,
+      chatCacheHits: 0,
       latencySamples: []
     };
   }
@@ -72,7 +80,10 @@ class VisionService {
       tier1Rejected: this.metrics.tier1Rejected,
       tier2Calls: this.metrics.tier2Calls,
       tier2Fallbacks: this.metrics.tier2Fallbacks,
+      chatRequests: this.metrics.chatRequests,
+      chatCacheHits: this.metrics.chatCacheHits,
       cacheSize: this.cache.size,
+      chatCacheSize: this.chatCache.size,
       tier2Mode: this.aiConfig.tier2Mode || 'off',
       tier2QueueWaiting: this.tier2Queue.size,
       tier2QueueActive: this.tier2Queue.activeCount,
@@ -83,6 +94,7 @@ class VisionService {
 
   resetRuntimeState() {
     this.cache.clear();
+    this.chatCache.clear();
     this.inFlight.clear();
     this.refineJobs.clear();
     this.vocabCache = null;
@@ -96,6 +108,14 @@ class VisionService {
     this.vocabCacheAt = 0;
   }
 
+  _internalHeaders(extra = {}) {
+    const headers = { ...extra };
+    if (this.aiConfig.internalApiKey) {
+      headers['X-AI-Internal-Key'] = this.aiConfig.internalApiKey;
+    }
+    return headers;
+  }
+
   async syncVocabLabel(vocab) {
     if (!vocab || !vocab.word) return;
     const controller = new AbortController();
@@ -103,7 +123,7 @@ class VisionService {
     try {
       await this.fetchImpl(`${this.aiConfig.aiServiceUrl}/upsert-label`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: this._internalHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           word: vocab.word,
           topic_id: Number(vocab.topic_id) || 1,
@@ -128,7 +148,7 @@ class VisionService {
     try {
       await this.fetchImpl(`${this.aiConfig.aiServiceUrl}/record-feedback`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: this._internalHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           emb_id: embId,
           predicted_word: predictedWord || null,
@@ -432,6 +452,11 @@ class VisionService {
     }
 
     const { normalized, hash, dhash } = await this.preprocessImage(fileBuffer);
+    if (options.userId) {
+      feedbackStorage
+        .cacheTempImage({ userId: options.userId, imageBuffer: normalized, imageHash: hash })
+        .catch(() => {});
+    }
 
     const hit = this.cache.get(hash, dhash);
     if (hit) {
@@ -624,6 +649,190 @@ class VisionService {
     return result;
   }
 
+  /**
+   * Vietnamese Context + Optional Image Recommendation via ai-service /chat-recommend.
+   * Enriches matched terms with MySQL Vocabulary rows when available.
+   */
+  async chatRecommend({ context = '', imageBuffer = null, topK = 5, topicId = null, userId = null } = {}) {
+    const startMs = Date.now();
+    this.metrics.chatRequests += 1;
+    const cleanedContext = typeof context === 'string' ? context.trim() : '';
+    if (!cleanedContext && (!imageBuffer || !Buffer.isBuffer(imageBuffer) || imageBuffer.length === 0)) {
+      throw new AppError('Vui lòng nhập đoạn ngữ cảnh tiếng Việt hoặc gửi kèm một hình ảnh.', 400);
+    }
+
+    let normalizedImage = null;
+    let imageHash = '';
+    if (imageBuffer && Buffer.isBuffer(imageBuffer) && imageBuffer.length > 0) {
+      const pre = await this.preprocessImage(imageBuffer);
+      normalizedImage = pre.normalized;
+      imageHash = pre.hash;
+      if (userId) {
+        feedbackStorage
+          .cacheTempImage({ userId, imageBuffer: normalizedImage, imageHash })
+          .catch(() => {});
+      }
+    }
+
+    const clampedTopK = Math.max(1, Math.min(10, Number(topK) || 5));
+    const normalizedTopicId = topicId !== null && topicId !== undefined && String(topicId).trim() !== '' ? Number(topicId) : null;
+    const chatCacheKey = crypto
+      .createHash('sha256')
+      .update(
+        JSON.stringify({
+          context: cleanedContext.toLowerCase().replace(/\s+/g, ' '),
+          imageHash,
+          topK: clampedTopK,
+          topicId: Number.isFinite(normalizedTopicId) ? normalizedTopicId : null
+        })
+      )
+      .digest('hex');
+
+    const cachedEntry = this.chatCache.get(chatCacheKey);
+    if (cachedEntry && cachedEntry.value) {
+      this.metrics.chatCacheHits += 1;
+      const elapsed = Date.now() - startMs;
+      this._recordLatency(elapsed);
+      return {
+        ...cachedEntry.value,
+        imageHash: imageHash || cachedEntry.value.imageHash || null,
+        cached: true,
+        latencyMs: elapsed
+      };
+    }
+
+    const form = new FormData();
+    form.append('context', cleanedContext);
+    form.append('top_k', String(clampedTopK));
+    if (Number.isFinite(normalizedTopicId)) {
+      form.append('topic_id', String(normalizedTopicId));
+    }
+    if (normalizedImage) {
+      form.append('file', new Blob([normalizedImage], { type: 'image/jpeg' }), 'context.jpg');
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.aiConfig.chatTimeoutMs || 30000);
+    let aiRes;
+    try {
+      const res = await this.fetchImpl(`${this.aiConfig.aiServiceUrl}/chat-recommend`, {
+        method: 'POST',
+        body: form,
+        signal: controller.signal
+      });
+      if (res.status === 429) {
+        throw new QueueFullError();
+      }
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        throw new AppError(`Lỗi dịch vụ AI Chat (${res.status}): ${text || 'Không xác định'}`, 502);
+      }
+      aiRes = await res.json();
+    } catch (err) {
+      if (err instanceof AppError || err instanceof QueueFullError) throw err;
+      if (err.name === 'AbortError') {
+        throw new AppError('Dịch vụ AI xử lý ngữ cảnh phản hồi chậm. Vui lòng thử lại.', 504);
+      }
+      throw new AppError('Dịch vụ AI ngữ cảnh hiện chưa khởi động. Vui lòng thử lại sau.', 503);
+    } finally {
+      clearTimeout(timer);
+    }
+
+    let vocabMap = new Map();
+    try {
+      vocabMap = await this.getVocabMap();
+    } catch {
+      vocabMap = new Map();
+    }
+
+    const rawItems = Array.isArray(aiRes.items) ? aiRes.items : [];
+    const items = rawItems.map((it) => {
+      const key = String(it.word || '').toLowerCase();
+      const dbVocab = vocabMap.get(key) || null;
+      return {
+        word: it.word,
+        topicId: it.topic_id ?? dbVocab?.topic_id ?? null,
+        topicName: it.topic_name || dbVocab?.topic?.name || '',
+        topicNameVi: it.topic_name_vi || dbVocab?.topic?.name_vi || '',
+        meaningVi: it.meaning_vi || dbVocab?.meaning_vi || '',
+        confidence: typeof it.confidence === 'number' ? it.confidence : 0,
+        reasonVi: it.reason_vi || '',
+        culturalNote: it.cultural_note || dbVocab?.cultural_note || '',
+        imageUrl: dbVocab?.image_url || it.image_url || '',
+        vocabulary: dbVocab || {
+          id: null,
+          word: it.word,
+          topic_id: it.topic_id ?? null,
+          meaning_vi: it.meaning_vi || '',
+          image_url: it.image_url || '',
+          cultural_note: it.cultural_note || '',
+          topic: it.topic_id
+            ? {
+                id: it.topic_id,
+                name: it.topic_name || '',
+                name_vi: it.topic_name_vi || ''
+              }
+            : null
+        }
+      };
+    });
+
+    const elapsed = Date.now() - startMs;
+    this._recordLatency(elapsed);
+
+    const payload = {
+      status: aiRes.status || (aiRes.is_ood ? 'out_of_scope' : 'matched'),
+      isOod: Boolean(aiRes.is_ood),
+      oodReason: aiRes.ood_reason || '',
+      reply: aiRes.reply || '',
+      predictedTopic: aiRes.predicted_topic || null,
+      items,
+      visionHints: Array.isArray(aiRes.vision_hints) ? aiRes.vision_hints : [],
+      usedImage: Boolean(aiRes.used_image),
+      imageHash: imageHash || null,
+      route: aiRes.route || '',
+      routingMeta: aiRes.routing_meta || null,
+      backend: aiRes.backend || 'grounded_retrieval',
+      model: aiRes.model || '',
+      cached: false,
+      latencyMs: elapsed
+    };
+
+    if (payload.status !== 'out_of_scope' && !payload.isOod) {
+      this.chatCache.set(chatCacheKey, payload);
+    }
+    return payload;
+  }
+
+  async submitChatFeedback({ context, predictedTopicId = null, predictedWords = [], isHelpful, correctedWord = null, comment = null, route = null } = {}) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    try {
+      const res = await this.fetchImpl(`${this.aiConfig.aiServiceUrl}/chat-feedback`, {
+        method: 'POST',
+        headers: this._internalHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          context: String(context || '').trim(),
+          predicted_topic_id: predictedTopicId,
+          predicted_words: Array.isArray(predictedWords) ? predictedWords : [],
+          is_helpful: Boolean(isHelpful),
+          corrected_word: correctedWord || null,
+          comment: comment || null,
+          route: route || null
+        }),
+        signal: controller.signal
+      });
+      if (!res.ok) {
+        return { recorded: false };
+      }
+      return await res.json().catch(() => ({ recorded: true }));
+    } catch {
+      return { recorded: false };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async checkHealth() {
     const now = Date.now();
     if (this._healthCache && now - this._healthCacheAt < 3000) {
@@ -660,7 +869,7 @@ class VisionService {
 
     const baseHealth = {
       enabled: this.aiConfig.enabled,
-      ready: Boolean(tier1.ok && tier1.data?.status === 'ok'),
+      ready: Boolean(tier1.ok && (tier1.data?.status === 'ok' || tier1.data?.chat?.ready)),
       tier1: {
         ok: Boolean(tier1.ok && tier1.data?.status === 'ok'),
         device: tier1.data?.device || null,
@@ -669,6 +878,7 @@ class VisionService {
         numFacets: tier1.data?.num_facets || 0,
         queueSize: tier1.data?.queue_size || 0
       },
+      chat: tier1.data?.chat || { ready: false },
       tier2: {
         mode: tier2Mode,
         ok: tier2Mode === 'off' ? false : Boolean(ollama.ok && hasVisionModel),

@@ -1,0 +1,13 @@
+{
+  "T_OOD_LOW": 0.55,
+  "T_HIGH": 1.45,
+  "T_MARGIN": 0.25,
+  "MAX_FAST_WORDS": 28,
+  "val_metrics": {
+    "in_domain_count": 1082,
+    "ood_count": 16,
+    "ood_rejection_rate": 1.0,
+    "fast_path_coverage": 0.353,
+    "fast_path_top1_acc": 0.8377
+  }
+}

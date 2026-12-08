@@ -183,6 +183,134 @@ CLASS_VISUAL_HINTS = {
         "a vibrant digital art illustration painted with stylus on a graphics tablet using layered digital brushes",
         "contemporary digital painting concept art with crisp luminous lighting and smooth gradients",
         "modern digital artwork created on computer software, not traditional oil or watercolor on paper"
+    ],
+    "easel": [
+        "wooden tripod or H-frame artist studio easel holding a stretched painting canvas",
+        "painter working on a wooden easel inside an art studio"
+    ],
+    "palette knife": [
+        "flexible metal painting palette knife spatula with oil paint on a mixing palette",
+        "artist spreading thick impasto paint onto canvas with a palette knife"
+    ],
+    "canvas": [
+        "blank stretched cotton or linen painting canvas mounted on wooden stretcher bars",
+        "unpainted white primed artist canvas leaning in a studio"
+    ],
+    "paintbrush": [
+        "assortment of wooden artist paintbrushes with hog bristle or sable hair tips in a jar",
+        "close-up of fine artist paintbrushes dipped in paint"
+    ],
+    "sketchbook": [
+        "open bound paper sketchbook showing hand-drawn graphite pencil or ink studies",
+        "artist sketchbook lying open with drawing pencils"
+    ],
+    "graphite pencil": [
+        "wooden graphite drawing pencils arranged beside shaded pencil hatching",
+        "sharp artist graphite pencils 2B 4B 6B for sketching"
+    ],
+    "portrait": [
+        "classical painted portrait of a person's face and upper torso in oil or pastel",
+        "fine art museum portrait painting showing expressive facial features"
+    ],
+    "still life": [
+        "still life painting arranging fruit, flowers, glass vessels, and tableware on a cloth",
+        "Dutch Golden Age still life oil painting on dark background"
+    ],
+    "cityscape": [
+        "painted urban cityscape showing historic streets, bridges, canals, or city skylines",
+        "architectural townscape painting of buildings and squares"
+    ],
+    "marine art": [
+        "maritime marine painting depicting sailing ships on ocean waves and dramatic sky",
+        "historic naval seascape artwork with tall ships at sea"
+    ],
+    "animal painting": [
+        "fine art painting featuring horses, dogs, cattle, or wildlife as main subject",
+        "classical oil painting of domestic or wild animals in landscape"
+    ],
+    "history painting": [
+        "grand narrative history painting depicting classical mythology, coronation, or historic battle",
+        "monumental multi-figure historical oil painting"
+    ],
+    "self-portrait": [
+        "artist self-portrait painting depicting the painter looking directly at the viewer",
+        "classical self-portrait oil painting by Rembrandt or Van Gogh"
+    ],
+    "impressionism": [
+        "impressionist oil painting with short broken luminous brushstrokes capturing outdoor sunlight",
+        "French Impressionism canvas painting of gardens, water lilies, or street life"
+    ],
+    "cubism": [
+        "cubist modernist painting fragmenting objects into interlocking geometric planes and facets",
+        "analytical or synthetic cubism painting with fractured angular perspectives"
+    ],
+    "kiln": [
+        "brick or electric ceramic pottery kiln loaded with bisque and glazed pottery vessels",
+        "traditional wood-fired anagama pottery kiln for ceramics"
+    ],
+    "potter's wheel": [
+        "ceramicist hands shaping wet spinning clay on a circular potter's wheel",
+        "pottery wheel in a ceramic studio with wet clay vessel"
+    ],
+    "porcelain": [
+        "translucent glazed white or blue-and-white fine porcelain vase, bowl, or teapot",
+        "Ming or Meissen high-fired porcelain ceramic artwork"
+    ],
+    "terracotta": [
+        "unglazed reddish-brown baked terracotta clay amphora pot, jar, or figurine",
+        "ancient or traditional red earthenware terracotta sculpture and vessels"
+    ],
+    "stained glass": [
+        "colorful leaded stained glass cathedral window or luminous Tiffany glass panel",
+        "translucent stained glass mosaic window glowing with sunlight"
+    ],
+    "celadon": [
+        "pale jade-green glazed celadon stoneware bowl or vase with subtle crackle glaze",
+        "East Asian Goryeo or Longquan green celadon ceramics"
+    ],
+    "loom": [
+        "traditional wooden handloom frame strung with tight warp and weft threads for weaving",
+        "treadle wooden weaving loom in a textile workshop"
+    ],
+    "chisel": [
+        "metal-bladed woodcarving or stone-carving chisels and gouges with wooden handles",
+        "artisan hand chisels arranged on a carving workbench"
+    ],
+    "anvil": [
+        "heavy forged iron blacksmith anvil with horn and flat face in a forge",
+        "blacksmith anvil standing on a wooden block beside hammers"
+    ],
+    "wicker": [
+        "handwoven natural willow, rattan, or reed wicker basket and furniture weave",
+        "plaited wickerwork basket showing open woven strands"
+    ],
+    "Dong Ho painting": [
+        "traditional Vietnamese Dong Ho folk woodblock print on shimmering diep seashell paper",
+        "Vietnamese folk woodcut painting of pigs, roosters, or rural festivals"
+    ],
+    "Bat Trang pottery": [
+        "Vietnamese Bat Trang ceramic pottery with cobalt blue floral motifs and crackle glaze",
+        "handcrafted porcelain jars and vases from Bat Trang pottery village"
+    ],
+    "conical hat": [
+        "traditional Vietnamese palm-leaf conical hat non la woven with bamboo rings",
+        "handcrafted pointed Vietnamese bamboo and palm conical hat"
+    ],
+    "water puppet": [
+        "colorful lacquered wooden Vietnamese water puppet figure performing above water stage",
+        "traditional Vietnamese mua roi nuoc wooden puppetry figurine"
+    ],
+    "paper lantern": [
+        "glowing colorful silk or paper lanterns hanging in Hoi An traditional craft style",
+        "handcrafted bamboo-ribbed pleated paper and silk lanterns"
+    ],
+    "silk weaving": [
+        "artisanal silk weaving loom interlacing shimmering fine mulberry silk threads",
+        "traditional handloom weaving colorful natural silk fabric"
+    ],
+    "mother-of-pearl inlay": [
+        "dark wood or lacquer box inlaid with iridescent mother-of-pearl nacre floral patterns",
+        "traditional Vietnamese kham xa cu mother-of-pearl shell inlay craft"
     ]
 }
 

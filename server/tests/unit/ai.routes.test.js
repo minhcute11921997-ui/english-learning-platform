@@ -198,4 +198,107 @@ describe('AI Vision API Routes (/api/ai)', () => {
     expect(ok.body.data.status).toBe('done');
     spy.mockRestore();
   });
+
+  test('POST /api/ai/chat requires auth and rejects empty context + missing image', async () => {
+    const unauth = await request(app).post('/api/ai/chat').send({ context: 'tranh sơn dầu' });
+    expect(unauth.status).toBe(401);
+
+    const emptyRes = await request(app)
+      .post('/api/ai/chat')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ context: '   ' });
+    expect(emptyRes.status).toBe(400);
+  });
+
+  test('POST /api/ai/chat returns matched topic and items for Vietnamese context + optional image', async () => {
+    const spy = jest.spyOn(visionService, 'chatRecommend').mockResolvedValue({
+      status: 'matched',
+      isOod: false,
+      reply: 'Nội dung phù hợp với chủ đề Dụng cụ & Vật liệu hội họa.',
+      predictedTopic: { id: 3, name: 'Painting Tools & Materials', name_vi: 'Dụng cụ & Vật liệu hội họa' },
+      items: [
+        { word: 'easel', topicId: 3, meaningVi: 'giá vẽ', confidence: 0.92, vocabulary: { id: null, word: 'easel' } },
+        { word: 'palette knife', topicId: 3, meaningVi: 'dao trộn màu', confidence: 0.85, vocabulary: { id: null, word: 'palette knife' } }
+      ],
+      usedImage: true,
+      backend: 'grounded_retrieval',
+      latencyMs: 14
+    });
+
+    const imgBuf = await sharp({
+      create: { width: 32, height: 32, channels: 3, background: { r: 80, g: 60, b: 40 } }
+    })
+      .jpeg()
+      .toBuffer();
+
+    const res = await request(app)
+      .post('/api/ai/chat')
+      .set('Authorization', `Bearer ${token}`)
+      .field('context', 'Họa sĩ dựng giá vẽ và dùng dao trộn màu')
+      .field('topK', '4')
+      .attach('image', imgBuf, { filename: 'studio.jpg', contentType: 'image/jpeg' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.status).toBe('matched');
+    expect(res.body.data.predictedTopic.id).toBe(3);
+    expect(res.body.data.items).toHaveLength(2);
+    expect(spy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        context: 'Họa sĩ dựng giá vẽ và dùng dao trộn màu',
+        topK: 4
+      })
+    );
+    spy.mockRestore();
+  });
+
+  test('POST /api/ai/chat handles out_of_scope Vietnamese queries cleanly', async () => {
+    const spy = jest.spyOn(visionService, 'chatRecommend').mockResolvedValue({
+      status: 'out_of_scope',
+      isOod: true,
+      reply: 'Ngữ cảnh nằm ngoài phạm vi mỹ thuật.',
+      predictedTopic: null,
+      items: [],
+      usedImage: false
+    });
+
+    const res = await request(app)
+      .post('/api/ai/chat')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ context: 'Hôm nay trời mưa hay nắng?' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.status).toBe('out_of_scope');
+    expect(res.body.data.isOod).toBe(true);
+    expect(res.body.data.items).toEqual([]);
+    spy.mockRestore();
+  });
+
+  test('POST /api/ai/chat-feedback validates input and forwards feedback', async () => {
+    const badRes = await request(app)
+      .post('/api/ai/chat-feedback')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ context: '  ', isHelpful: true });
+    expect(badRes.status).toBe(400);
+
+    const spy = jest.spyOn(visionService, 'submitChatFeedback').mockResolvedValue({ status: 'recorded', saved: true });
+    const okRes = await request(app)
+      .post('/api/ai/chat-feedback')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        context: 'chuốt đất sét trên bàn xoay',
+        predictedTopicId: 11,
+        predictedWords: ["potter's wheel", 'clay'],
+        isHelpful: true
+      });
+    expect(okRes.status).toBe(201);
+    expect(okRes.body.data.saved).toBe(true);
+    expect(spy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        context: 'chuốt đất sét trên bàn xoay',
+        predictedTopicId: 11,
+        isHelpful: true
+      })
+    );
+    spy.mockRestore();
+  });
 });

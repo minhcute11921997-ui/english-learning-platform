@@ -15,7 +15,11 @@ import {
   HiPlus,
   HiPencil,
   HiTrash,
-  HiX
+  HiX,
+  HiCheck,
+  HiSparkles,
+  HiPhotograph,
+  HiChatAlt2
 } from 'react-icons/hi';
 
 const EMPTY_VOCAB_FORM = {
@@ -54,6 +58,16 @@ export default function AdminPage() {
   const [vocabForm, setVocabForm] = useState(EMPTY_VOCAB_FORM);
   const [isSavingVocab, setIsSavingVocab] = useState(false);
 
+  const [aiFeedbacks, setAiFeedbacks] = useState([]);
+  const [feedbackCounts, setFeedbackCounts] = useState({ pending: 0, approved: 0, rejected: 0 });
+  const [feedbackStatusFilter, setFeedbackStatusFilter] = useState('pending');
+  const [feedbackSourceFilter, setFeedbackSourceFilter] = useState('all');
+  const [feedbackPage, setFeedbackPage] = useState(1);
+  const [feedbackTotalPages, setFeedbackTotalPages] = useState(1);
+  const [feedbackEdits, setFeedbackEdits] = useState({});
+  const [feedbackImageUrls, setFeedbackImageUrls] = useState({});
+  const [reviewingFeedbackId, setReviewingFeedbackId] = useState(null);
+
   const loadData = async () => {
     try {
       setIsLoading(true);
@@ -71,6 +85,16 @@ export default function AdminPage() {
         const targetTopicId = selectedTopicId || String(loadedTopics[0]?.id || '1');
         const vRes = await vocabApi.getByTopic(targetTopicId, { limit: 100 });
         setVocabs(vRes.data || []);
+      } else if (activeTab === 'ai-feedback') {
+        const res = await adminApi.getAiFeedbacks({
+          status: feedbackStatusFilter,
+          source: feedbackSourceFilter,
+          page: feedbackPage,
+          limit: 15
+        });
+        setAiFeedbacks(res.data?.items || []);
+        setFeedbackCounts(res.data?.counts || { pending: 0, approved: 0, rejected: 0 });
+        setFeedbackTotalPages(Math.max(1, res.data?.pagination?.totalPages || 1));
       }
     } catch (err) {
       toast.error(err.message || 'Không thể tải dữ liệu quản trị');
@@ -101,6 +125,18 @@ export default function AdminPage() {
           const targetTopicId = selectedTopicId || String(loadedTopics[0]?.id || '1');
           const vRes = await vocabApi.getByTopic(targetTopicId, { limit: 100 });
           if (active) setVocabs(vRes.data || []);
+        } else if (activeTab === 'ai-feedback') {
+          const res = await adminApi.getAiFeedbacks({
+            status: feedbackStatusFilter,
+            source: feedbackSourceFilter,
+            page: feedbackPage,
+            limit: 15
+          });
+          if (active) {
+            setAiFeedbacks(res.data?.items || []);
+            setFeedbackCounts(res.data?.counts || { pending: 0, approved: 0, rejected: 0 });
+            setFeedbackTotalPages(Math.max(1, res.data?.pagination?.totalPages || 1));
+          }
         }
       } catch (err) {
         if (active) toast.error(err.message || 'Không thể tải dữ liệu quản trị');
@@ -112,7 +148,46 @@ export default function AdminPage() {
     return () => {
       active = false;
     };
-  }, [activeTab, selectedTopicId, page, search]);
+  }, [activeTab, selectedTopicId, page, search, feedbackStatusFilter, feedbackSourceFilter, feedbackPage]);
+
+  useEffect(() => {
+    if (activeTab !== 'ai-feedback') return undefined;
+    let cancelled = false;
+    const createdUrls = [];
+
+    const loadThumbnails = async () => {
+      const rowsWithImages = aiFeedbacks.filter((row) => Boolean(row.image_path));
+      if (rowsWithImages.length === 0) {
+        setFeedbackImageUrls({});
+        return;
+      }
+
+      const nextUrls = {};
+      await Promise.all(
+        rowsWithImages.map(async (row) => {
+          try {
+            const blob = await adminApi.getAiFeedbackImage(row.id);
+            if (!cancelled && blob instanceof Blob) {
+              const url = URL.createObjectURL(blob);
+              createdUrls.push(url);
+              nextUrls[row.id] = url;
+            }
+          } catch {
+            // Image might have been cleaned up or unavailable
+          }
+        })
+      );
+      if (!cancelled) {
+        setFeedbackImageUrls(nextUrls);
+      }
+    };
+
+    loadThumbnails();
+    return () => {
+      cancelled = true;
+      createdUrls.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [activeTab, aiFeedbacks]);
 
   const applySearch = () => {
     const term = searchUser.trim();
@@ -252,6 +327,38 @@ export default function AdminPage() {
     }
   };
 
+  const handleReviewFeedback = async (row, reviewStatus) => {
+    const editedWord =
+      feedbackEdits[row.id] !== undefined ? feedbackEdits[row.id] : row.corrected_word || '';
+    try {
+      setReviewingFeedbackId(row.id);
+      await adminApi.reviewAiFeedback(row.id, {
+        reviewStatus,
+        correctedWord: editedWord.trim() || null
+      });
+      toast.success(reviewStatus === 'approved' ? 'Đã duyệt mẫu dữ liệu huấn luyện' : 'Đã từ chối mẫu feedback');
+      await loadData();
+    } catch (err) {
+      toast.error(err.message || 'Không thể cập nhật trạng thái duyệt');
+    } finally {
+      setReviewingFeedbackId(null);
+    }
+  };
+
+  const handleDeleteFeedback = async (row) => {
+    if (!window.confirm(`Xóa bản ghi feedback #${row.id}?`)) return;
+    try {
+      setReviewingFeedbackId(row.id);
+      await adminApi.deleteAiFeedback(row.id);
+      toast.success('Đã xóa bản ghi feedback');
+      await loadData();
+    } catch (err) {
+      toast.error(err.message || 'Xóa feedback thất bại');
+    } finally {
+      setReviewingFeedbackId(null);
+    }
+  };
+
   const filteredVocabs = vocabs.filter((v) => {
     const q = vocabSearch.toLowerCase().trim();
     if (!q) return true;
@@ -301,6 +408,15 @@ export default function AdminPage() {
           }`}
         >
           <HiBookOpen className="w-4 h-4" /> Quản lý từ vựng
+        </button>
+        <button
+          type="button"
+          onClick={() => handleTabSelect('ai-feedback')}
+          className={`py-2 px-1 sm:px-3 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
+            activeTab === 'ai-feedback' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <HiSparkles className="w-4 h-4" /> Duyệt AI Feedback
         </button>
       </div>
 
@@ -547,6 +663,240 @@ export default function AdminPage() {
                   </tbody>
                 </table>
               </div>
+            </div>
+          )}
+
+          {activeTab === 'ai-feedback' && (
+            <div className="space-y-4">
+              <div className="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {[
+                    { key: 'pending', label: `Chờ duyệt (${feedbackCounts.pending || 0})` },
+                    { key: 'approved', label: `Đã duyệt (${feedbackCounts.approved || 0})` },
+                    { key: 'rejected', label: `Từ chối (${feedbackCounts.rejected || 0})` },
+                    { key: 'all', label: 'Tất cả' }
+                  ].map((st) => (
+                    <button
+                      key={st.key}
+                      type="button"
+                      onClick={() => {
+                        setFeedbackPage(1);
+                        setFeedbackStatusFilter(st.key);
+                      }}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+                        feedbackStatusFilter === st.key
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-slate-500">Nguồn:</span>
+                  {['all', 'vision', 'chat'].map((src) => (
+                    <button
+                      key={src}
+                      type="button"
+                      onClick={() => {
+                        setFeedbackPage(1);
+                        setFeedbackSourceFilter(src);
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold border cursor-pointer ${
+                        feedbackSourceFilter === src
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      {src === 'all' ? 'Tất cả' : src === 'vision' ? 'Ảnh (Vision)' : 'Chat ngữ cảnh'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {aiFeedbacks.length === 0 ? (
+                <div className="card p-10 text-center text-sm text-slate-500">
+                  Không có bản ghi feedback nào phù hợp với bộ lọc hiện tại.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {aiFeedbacks.map((row) => {
+                    const editedWord =
+                      feedbackEdits[row.id] !== undefined
+                        ? feedbackEdits[row.id]
+                        : row.corrected_word || '';
+                    const isBusy = reviewingFeedbackId === row.id;
+
+                    return (
+                      <div key={row.id} className="card p-4 flex flex-col md:flex-row gap-4">
+                        <div className="w-full md:w-32 h-32 rounded-2xl border border-slate-200 bg-slate-50 overflow-hidden shrink-0 flex items-center justify-center">
+                          {row.image_path && feedbackImageUrls[row.id] ? (
+                            <img
+                              src={feedbackImageUrls[row.id]}
+                              alt={`Feedback #${row.id}`}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="text-center px-2 text-[11px] text-slate-400">
+                              {row.source === 'vision' ? (
+                                <HiPhotograph className="w-6 h-6 mx-auto mb-1 opacity-60" />
+                              ) : (
+                                <HiChatAlt2 className="w-6 h-6 mx-auto mb-1 opacity-60" />
+                              )}
+                              <span>{row.image_path ? 'Đang tải...' : 'Không có ảnh'}</span>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex-1 min-w-0 space-y-2 text-xs">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-mono font-bold text-slate-500">#{row.id}</span>
+                              <span
+                                className={`badge text-[10px] uppercase ${
+                                  row.source === 'vision'
+                                    ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                                    : 'bg-teal-50 text-teal-700 border border-teal-200'
+                                }`}
+                              >
+                                {row.source}
+                              </span>
+                              <span
+                                className={`badge text-[10px] ${
+                                  row.is_correct
+                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                    : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                }`}
+                              >
+                                {row.is_correct ? 'Người dùng xác nhận Đúng' : 'Báo Sai / Chưa sát'}
+                              </span>
+                              <span
+                                className={`badge text-[10px] uppercase ${
+                                  row.review_status === 'approved'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : row.review_status === 'rejected'
+                                      ? 'bg-rose-100 text-rose-800'
+                                      : 'bg-slate-100 text-slate-700'
+                                }`}
+                              >
+                                {row.review_status}
+                              </span>
+                              {row.exported_batch && (
+                                <span className="badge bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-mono">
+                                  {row.exported_batch}
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-slate-400">
+                              User: {row.user?.username || `#${row.user_id}`}
+                            </span>
+                          </div>
+
+                          {row.input_context && (
+                            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 whitespace-pre-wrap break-words">
+                              <span className="font-bold text-slate-500 mr-1">Ngữ cảnh:</span>
+                              {row.input_context}
+                            </div>
+                          )}
+
+                          <div className="flex flex-wrap gap-x-4 gap-y-1 text-slate-600">
+                            <span>
+                              AI dự đoán:{' '}
+                              <strong className="text-slate-900">
+                                {row.predicted_word || (Array.isArray(row.predicted_words) ? row.predicted_words.join(', ') : '—')}
+                              </strong>
+                            </span>
+                            {row.route && (
+                              <span>
+                                Route: <code className="text-slate-800">{row.route}</code>
+                              </span>
+                            )}
+                            {row.confidence !== null && row.confidence !== undefined && (
+                              <span>Độ tin cậy: {Math.round(row.confidence * 100)}%</span>
+                            )}
+                          </div>
+
+                          {row.comment && (
+                            <p className="text-slate-600 break-words">
+                              <span className="font-semibold text-slate-500">Ghi chú:</span> {row.comment}
+                            </p>
+                          )}
+
+                          <div className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 flex-1">
+                              <label className="text-[11px] font-bold text-slate-500 shrink-0">
+                                Nhãn chuẩn:
+                              </label>
+                              <input
+                                type="text"
+                                className="input text-xs py-1.5 max-w-xs"
+                                placeholder="Nhập thuật ngữ đúng..."
+                                value={editedWord}
+                                onChange={(e) =>
+                                  setFeedbackEdits((prev) => ({ ...prev, [row.id]: e.target.value }))
+                                }
+                              />
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleReviewFeedback(row, 'approved')}
+                                className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-semibold hover:bg-emerald-700 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                              >
+                                <HiCheck className="w-4 h-4" /> Duyệt
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleReviewFeedback(row, 'rejected')}
+                                className="px-3 py-1.5 rounded-xl border border-amber-300 bg-amber-50 text-amber-800 font-semibold hover:bg-amber-100 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                              >
+                                <HiX className="w-4 h-4" /> Từ chối
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleDeleteFeedback(row)}
+                                className="p-1.5 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer disabled:opacity-50"
+                                title="Xóa bản ghi"
+                              >
+                                <HiTrash className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {feedbackTotalPages > 1 && (
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <Button
+                    variant="secondary"
+                    disabled={feedbackPage <= 1}
+                    onClick={() => setFeedbackPage((p) => Math.max(1, p - 1))}
+                    className="rounded-xl text-xs py-1.5 px-3"
+                  >
+                    Trước
+                  </Button>
+                  <span className="text-xs font-semibold text-slate-600">
+                    Trang {feedbackPage} / {feedbackTotalPages}
+                  </span>
+                  <Button
+                    variant="secondary"
+                    disabled={feedbackPage >= feedbackTotalPages}
+                    onClick={() => setFeedbackPage((p) => Math.min(feedbackTotalPages, p + 1))}
+                    className="rounded-xl text-xs py-1.5 px-3"
+                  >
+                    Sau
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </>
