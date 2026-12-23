@@ -1,9 +1,11 @@
 /**
  * Bộ từ vựng chuẩn Mỹ thuật & Thủ công nghệ thuật (Fine Arts & Crafts)
- * Đã đồng bộ 36 đầu mục (14 chất liệu & kỹ thuật vẽ + 22 thủ công mỹ nghệ)
+ * 17 chủ đề / 388 đầu mục (36 đầu mục cốt lõi + 352 đầu mục từ vocab_proposal_verified.xlsx)
  */
 
-const topicsData = [
+const { proposalTopicsData, proposalVocabByTopic } = require('./artVocabProposalData');
+
+const coreTopicsData = [
   {
     "id": 1,
     "name": "Types of Paintings",
@@ -22,7 +24,7 @@ const topicsData = [
   }
 ];
 
-const vocabByTopic = {
+const coreVocabByTopic = {
   "1": [
     {
       "word": "oil painting",
@@ -567,6 +569,16 @@ const vocabByTopic = {
       "image_credit": "Wikimedia Commons — David Whelan (CC0)"
     }
   ]
+};
+
+const topicsData = [
+  ...coreTopicsData,
+  ...proposalTopicsData.map(({ domain: _domain, ...topic }) => topic)
+];
+
+const vocabByTopic = {
+  ...coreVocabByTopic,
+  ...proposalVocabByTopic
 };
 
 module.exports = { topicsData, vocabByTopic };
