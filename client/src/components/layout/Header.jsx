@@ -5,7 +5,7 @@ import useAuthStore from '../../stores/authStore';
 import Brand from './Brand';
 
 const sections = [
-  { to: '/dashboard', label: 'Hôm nay' },
+  { to: '/dashboard', label: 'Trang chủ' },
   { to: '/topics', label: 'Chủ đề' },
   { to: '/review', label: 'Ôn tập' },
   { to: '/ai-chat', label: 'Tra ảnh' }

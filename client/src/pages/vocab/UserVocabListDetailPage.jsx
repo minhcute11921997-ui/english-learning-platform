@@ -386,7 +386,7 @@ export default function UserVocabListDetailPage() {
           <p className="text-xs text-slate-500 max-w-sm mx-auto">
             {search
               ? 'Thử tìm kiếm với từ khóa khác.'
-              : 'Hãy vào trang Chủ đề Mỹ thuật và nhấn "+ Học từ này" để lưu từ vào đây.'}
+              : 'Hãy vào trang Chủ đề học tập và nhấn "+ Học từ này" để lưu từ vào đây.'}
           </p>
           {!search && (
             <div className="pt-2">
