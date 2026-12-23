@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import { topicApi, vocabListApi } from '../../api/services';
-import TopicCard from '../../components/vocab/TopicCard';
+import TopicGroups from '../../components/vocab/TopicGroups';
 import LoadingSpinner from '../../components/ui/LoadingSpinner';
 import {
   HiOutlineBookOpen,
@@ -86,7 +86,7 @@ export default function TopicsPage() {
   if (isLoading) {
     return (
       <div className="py-24 flex justify-center">
-        <LoadingSpinner size="lg" text="Đang chuẩn bị không gian triển lãm..." />
+        <LoadingSpinner size="lg" text="Đang tải chủ đề…" />
       </div>
     );
   }
@@ -94,7 +94,7 @@ export default function TopicsPage() {
   return (
     <div className="space-y-7 pb-14">
       <div className="page-heading flex flex-wrap items-end justify-between gap-4">
-        <h1 className="page-title">Chủ đề mỹ thuật</h1>
+        <h1 className="page-title">Chủ đề học tập</h1>
         <div className="studio-tabs" aria-label="Danh mục học">
           <button type="button" aria-pressed={activeTab === 'topics'} onClick={() => handleTabChange('topics')}
             className={activeTab === 'topics' ? 'font-bold text-blue-700 border-b-2 border-blue-700' : 'text-slate-600'}>
@@ -109,9 +109,7 @@ export default function TopicsPage() {
 
       {activeTab === 'topics' && (
         topics.length ? (
-          <div className="studio-topic-grid">
-            {topics.map(topic => <TopicCard key={topic.id} topic={topic} showFlashcards heading="h2" />)}
-          </div>
+          <TopicGroups topics={topics} />
         ) : <p className="studio-muted">Chưa có chủ đề để hiển thị.</p>
       )}
 
@@ -126,7 +124,7 @@ export default function TopicsPage() {
             <button
               type="button"
               onClick={() => setShowCreateModal(true)}
-              className="btn btn-primary py-2.5 px-4 text-xs gap-2 flex items-center cursor-pointer rounded-xl"
+              className="btn btn-primary py-2.5 px-4 text-base gap-2 flex items-center cursor-pointer rounded-xl"
             >
               <HiOutlinePlus className="w-4 h-4" />
               <span>Tạo bộ từ mới</span>
@@ -149,7 +147,7 @@ export default function TopicsPage() {
                         <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center group-hover:scale-105 transition-transform border border-blue-100">
                           <HiOutlineFolder className="w-5 h-5" />
                         </div>
-                        <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
+                        <span className="font-mono text-base font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
                           {count} từ
                         </span>
                       </div>
@@ -161,7 +159,7 @@ export default function TopicsPage() {
                         </h3>
                       </Link>
                       {list.description && (
-                        <p className="text-xs text-slate-500 mt-1 line-clamp-2">{list.description}</p>
+                        <p className="text-base text-slate-700 mt-1 line-clamp-2">{list.description}</p>
                       )}
                     </div>
 
@@ -170,7 +168,7 @@ export default function TopicsPage() {
                       {count > 0 && (
                         <Link
                           to={`/vocab-lists/${list.id}/flashcards`}
-                          className="text-xs font-bold text-blue-600 hover:text-blue-700 hover:underline flex items-center gap-1.5"
+                          className="text-base font-bold text-blue-600 hover:text-blue-700 hover:underline flex items-center gap-1.5"
                         >
                           <HiOutlineBookOpen className="w-4 h-4" />
                           <span>Flashcard</span>
@@ -179,7 +177,7 @@ export default function TopicsPage() {
 
                       <Link
                         to={`/vocab-lists/${list.id}`}
-                        className="btn btn-secondary py-1.5 px-3.5 text-xs gap-1.5 flex items-center rounded-xl ml-auto"
+                        className="btn btn-secondary py-1.5 px-3.5 text-base gap-1.5 flex items-center rounded-xl ml-auto"
                       >
                         <span>Chi tiết</span>
                         <HiOutlineArrowRight className="w-3.5 h-3.5" />
@@ -198,14 +196,11 @@ export default function TopicsPage() {
               <h3 className="text-lg font-extrabold text-slate-900">
                 Bạn chưa có bộ sưu tập từ nào
               </h3>
-              <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
-                Tạo danh sách đầu tiên (ví dụ: &ldquo;Sơn dầu Phục hưng&rdquo;, &ldquo;Gốm sứ Cổ truyền&rdquo;...) để lưu và ôn tập theo ý muốn.
-              </p>
               <div className="pt-2">
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(true)}
-                  className="btn btn-primary text-xs py-2.5 px-5 rounded-xl cursor-pointer"
+                  className="btn btn-primary text-base py-2.5 px-5 rounded-xl cursor-pointer"
                 >
                   + Tạo bộ từ đầu tiên
                 </button>
@@ -229,14 +224,11 @@ export default function TopicsPage() {
               <h3 className="text-lg font-extrabold text-slate-900">
                 Tạo bộ sưu tập từ mới
               </h3>
-              <p className="text-xs text-slate-500 mt-1">
-                Đặt tên danh sách theo mục đích hoặc trường phái nghệ thuật.
-              </p>
             </div>
 
             <form onSubmit={handleCreateList} className="p-6 space-y-4">
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1.5 uppercase tracking-wider">
+                <label className="text-base font-bold text-slate-700 block mb-1.5 uppercase tracking-wider">
                   Tên bộ sưu tập <span className="text-rose-500">*</span>
                 </label>
                 <input
@@ -246,12 +238,12 @@ export default function TopicsPage() {
                   placeholder="Ví dụ: Hội họa Trừu tượng, Kỹ nghệ Đúc đồng..."
                   value={newListName}
                   onChange={(e) => setNewListName(e.target.value)}
-                  className="input py-2.5 px-3.5 text-xs w-full"
+                  className="input py-2.5 px-3.5 text-base w-full"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1.5 uppercase tracking-wider">
+                <label className="text-base font-bold text-slate-700 block mb-1.5 uppercase tracking-wider">
                   Mô tả (tùy chọn)
                 </label>
                 <textarea
@@ -259,7 +251,7 @@ export default function TopicsPage() {
                   placeholder="Ghi chú về nhóm từ vựng này..."
                   value={newListDesc}
                   onChange={(e) => setNewListDesc(e.target.value)}
-                  className="input py-2.5 px-3.5 text-xs w-full"
+                  className="input py-2.5 px-3.5 text-base w-full"
                 />
               </div>
 
@@ -267,14 +259,14 @@ export default function TopicsPage() {
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="btn btn-secondary py-2 px-4 text-xs cursor-pointer rounded-xl"
+                  className="btn btn-secondary py-2 px-4 text-base cursor-pointer rounded-xl"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
                   disabled={isCreating || !newListName.trim()}
-                  className="btn btn-primary py-2 px-5 text-xs cursor-pointer disabled:opacity-50 rounded-xl"
+                  className="btn btn-primary py-2 px-5 text-base cursor-pointer disabled:opacity-50 rounded-xl"
                 >
                   {isCreating ? 'Đang tạo...' : 'Tạo bộ từ'}
                 </button>

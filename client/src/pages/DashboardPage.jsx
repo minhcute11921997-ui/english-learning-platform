@@ -4,7 +4,7 @@ import { HiOutlineArrowRight, HiOutlineBookmark, HiOutlinePhoto } from 'react-ic
 import useAuthStore from '../stores/authStore';
 import { reviewApi, topicApi } from '../api/services';
 import ArtworkStudy from '../components/vocab/ArtworkStudy';
-import TopicCard from '../components/vocab/TopicCard';
+import TopicGroups from '../components/vocab/TopicGroups';
 
 export default function DashboardPage() {
   const { user } = useAuthStore();
@@ -41,7 +41,6 @@ export default function DashboardPage() {
               {due > 0 ? `Ôn ${due} từ đến hạn` : next?.learned_count > 0 ? 'Học tiếp' : 'Bắt đầu học'}
               <HiOutlineArrowRight aria-hidden="true" />
             </Link>
-            {due === 0 && next && <span>{next.name_vi}</span>}
           </div>
         </div>
         <ArtworkStudy />
@@ -53,9 +52,7 @@ export default function DashboardPage() {
             <h2 id="home-topics">Chủ đề học</h2>
             <Link to="/topics">Xem tất cả <HiOutlineArrowRight aria-hidden="true" /></Link>
           </div>
-          <div className="studio-topic-grid">
-            {topics?.map(topic => <TopicCard key={topic.id} topic={topic} />)}
-          </div>
+          {topics?.length > 0 && <TopicGroups topics={topics} />}
           {!topics?.length && <p className="studio-muted">{loadFailed ? 'Chưa tải được chủ đề.' : topics ? 'Chưa có chủ đề.' : 'Đang tải chủ đề…'}</p>}
         </section>
         <aside className="study-notebook" aria-labelledby="study-progress">

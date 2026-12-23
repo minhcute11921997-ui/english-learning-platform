@@ -37,7 +37,7 @@
   --studio-paper: #f7f3ea;
   --studio-surface: #fffcf6;
   --studio-ink: #1e2a23;
-  --studio-muted: #655d51;
+  --studio-muted: #50493f;
   --studio-line: #ded5c5;
   --studio-green: #2e5548;
   --studio-rust: #a13727;
@@ -288,6 +288,26 @@
 .page-description { max-width: 46rem; margin-top: .55rem; color: var(--studio-muted); font-size: .94rem; line-height: 1.6; }
 .studio-tabs { display: flex; gap: .4rem 1rem; flex-wrap: wrap; border-bottom: 1px solid var(--studio-line); }
 .studio-tabs button { min-height: 2.75rem; }
+.topic-catalog { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr)); gap: 1.5rem; align-items: start; }
+.topic-catalog details { overflow: hidden; background: var(--studio-surface); border: 1px solid var(--studio-line); border-radius: .75rem; }
+.topic-catalog summary { display: block; cursor: pointer; }
+.topic-catalog summary::-webkit-details-marker { display: none; }
+.topic-catalog summary:focus-visible { outline-offset: -3px; }
+.topic-group-title svg { width: 1.4rem; height: 1.4rem; flex: none; }
+.topic-catalog details[open] .topic-group-title svg { transform: rotate(180deg); }
+.topic-cover { display: block; width: 100%; height: clamp(6rem, 10vw, 9rem); object-fit: cover; object-position: center 35%; }
+.topic-group-title { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .85rem 1.2rem; background: #234536; color: #fff; font: 700 clamp(1.5rem, 2vw, 2rem)/1.25 var(--font-display); }
+.topic-catalog details:nth-child(2) .topic-group-title { background: #663e2d; }
+.topic-catalog li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .85rem; padding: .65rem 1.2rem; }
+.topic-catalog li + li { border-top: 1px solid var(--studio-line); }
+.topic-catalog h3 { flex: 1 1 12rem; font-size: clamp(1.125rem, 1.5vw, 1.375rem); line-height: 1.4; }
+.topic-catalog a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.topic-catalog a:hover { text-decoration: underline; }
+.topic-flashcards { gap: .4rem; color: #25463b; font-size: 1rem; font-weight: 700; }
+.topic-flashcards svg { width: 1.2em; height: 1.2em; }
+@media (min-width: 64rem) {
+  html { font-size: 112.5%; }
+}
 .topic-guide { font-size: .9rem; color: var(--studio-muted); margin-top: .55rem; }
 .study-card-shell { background: var(--studio-surface); border: 1px solid var(--studio-line); padding: clamp(1rem, 3vw, 2rem); }
 .study-card-image { background: #ede6d7; height: clamp(13rem, 33vw, 19rem); padding: .65rem; }

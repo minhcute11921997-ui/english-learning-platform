@@ -574,7 +574,7 @@ export default function ReviewPage() {
               ) : selectedSource.startsWith('list_') && learningWords.length > 0 ? (
                 <div className="space-y-4">
                   <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                    Hãy thêm từ vào sổ từ này trong trang Chủ đề Mỹ thuật hoặc chuyển sang ôn tất cả từ đang học.
+                    Hãy thêm từ vào sổ từ này trong trang Chủ đề học tập hoặc chuyển sang ôn tất cả từ đang học.
                   </p>
                   <Button
                     onClick={() => handleSourceChange('all_learning')}
@@ -585,7 +585,7 @@ export default function ReviewPage() {
                 </div>
               ) : (
                 <p className="text-xs text-slate-500 leading-relaxed">
-                  Hãy vào mục <strong>Chủ đề Mỹ thuật</strong> để khám phá và nạp thêm các thuật ngữ mới!
+                  Hãy vào mục <strong>Chủ đề học tập</strong> để khám phá và nạp thêm các thuật ngữ mới!
                 </p>
               )}
             </div>
